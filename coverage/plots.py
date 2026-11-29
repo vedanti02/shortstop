@@ -19,7 +19,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
 
-BLUE, ORANGE = "#2a78d6", "#eb6834"
+BLUE, ORANGE, GREEN = "#2a78d6", "#eb6834", "#1f8f6b"
 INK, MUTED, GRID, SURFACE = "#0b0b0b", "#52514e", "#e4e3df", "#fcfcfb"
 
 
@@ -48,6 +48,7 @@ def main() -> None:
 
     # Left: coverage against compute, one line per family, faint dots per agent.
     families = [("deterministic", "Deterministic stopping", ORANGE),
+                ("task subsampling", "Task subsampling", GREEN),
                 ("tracking", "Randomized (ours)", BLUE)]
     for prefix, label, color in families:
         rows = results[results["method"].str.startswith(prefix)
@@ -72,13 +73,14 @@ def main() -> None:
     style(left)
 
     # Right: compute for a fixed interval width, per randomized policy.
-    rows = results[(results["kind"] == "randomized") & (results["method"] != "full runs")]
-    rows = rows[~rows["method"].str.contains("randomized threshold|floor")]
+    rows = results[results["kind"].isin(["randomized", "subsample"]) & (results["method"] != "full runs")]
+    rows = rows[~rows["method"].str.contains("randomized threshold|floor|subsampling q=0.1|subsampling q=0.5")]
     order = rows.groupby("method", sort=False)["relative_compute"].median().sort_values().index
     for i, method in enumerate(order):
         values = 100 * rows.loc[rows["method"] == method, "relative_compute"]
-        right.scatter(values, [i] * len(values), s=14, color=BLUE, alpha=0.25, linewidths=0)
-        right.scatter([values.median()], [i], s=70, color=BLUE, edgecolor=SURFACE, linewidth=1.5,
+        color = GREEN if method.startswith("task subsampling") else BLUE
+        right.scatter(values, [i] * len(values), s=14, color=color, alpha=0.25, linewidths=0)
+        right.scatter([values.median()], [i], s=70, color=color, edgecolor=SURFACE, linewidth=1.5,
                       zorder=3)
         right.annotate(f"{values.median():.0f}%", (values.median(), i), xytext=(0, 9),
                        textcoords="offset points", ha="center", color=INK, fontsize=9)
@@ -90,7 +92,7 @@ def main() -> None:
     right.set_ylim(-0.6, len(order) - 0.2)
     right.invert_yaxis()
     right.set_xlabel("Compute to reach the same interval width, % of full runs", color=MUTED)
-    right.set_title("Randomized stopping: compute for a fixed width",
+    right.set_title("Compute for a fixed interval width",
                     loc="left", color=INK, fontsize=11, fontweight="bold")
     style(right)
 

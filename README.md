@@ -62,3 +62,7 @@ A reference implementation is in `src/shortstop/estimator.py`.
 - Week of Nov 23: finish tool A/B experiments, package the plug-in
 - Nov 28 to 30: integration
 - Dec 1: poster and public repo
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

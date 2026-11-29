@@ -985,7 +985,8 @@ Compute for the reported width, relative to full runs (coverage), 1,000 resample
 `python predictor/fetch_models.py` downloads `runtime/all` and `runtime/openhands` into
 `data/predictor/runtime/` and builds the gold patch tables they read from their public sources
 (SWE-bench Verified, and the 148 MB SWE-rebench table for the OpenHands-trained models), then
-loads each once as a check.
+loads each once as a check. The models are MIT-licensed; the model card and license published
+there are kept in `predictor/huggingface/`.
 
 **Using it with the OpenHands plug-in:** give the adapter `runtime:
 data/predictor/runtime/openhands` (its `meta.json` lists the gold tables it needs) and give

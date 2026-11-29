@@ -282,7 +282,9 @@ def simulate(job) -> list[dict]:
                          "relative_compute_actual": float(actual),
                          # compute needed to reach a given *reported* width, relative to full runs
                          "relative_compute_reported": float((half.mean() / Z) ** 2 * n * paid.mean()
-                                                            / (var_y * full_cost))})
+                                                            / (var_y * full_cost)),
+                         # compute used: tokens paid as a share of finishing every run
+                         "cost_fraction": float(paid.mean() / full_cost)})
 
     for policy, kappa in kappas.items():
         reach = reach_for(F, cost, r_rel, policy, kappa)
