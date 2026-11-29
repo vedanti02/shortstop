@@ -102,9 +102,11 @@ def main() -> None:
     if args.mode == "stop":
         stopping |= {"stop_policy": "plugin_adapter.policy", "stop_policy_kwargs": settings}
 
+    # Retries that outlast a model-server restart (a few minutes): with 4 short retries, a vLLM
+    # engine crash ended every run in flight with LLMServiceUnavailableError.
     llm = LLM(model=args.model, base_url=os.environ["HOSTED_VLLM_API_BASE"],
               api_key=os.environ["HOSTED_VLLM_API_KEY"], usage_id="agent", temperature=0.7,
-              num_retries=4, timeout=900)
+              num_retries=10, retry_min_wait=10, retry_max_wait=60, timeout=900)
     for name in ("HOSTED_VLLM_API_BASE", "HOSTED_VLLM_API_KEY"):
         del os.environ[name]  # the agent's shell must not see the model server's key
     agent = Agent(llm=llm, tools=[Tool(name=TerminalTool.name), Tool(name=FileEditorTool.name)])
