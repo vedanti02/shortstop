@@ -442,11 +442,11 @@ outcome):
 ```bash
 python predictor/train_lgbm.py --features gold --split loao        # or --split temporal
 python predictor/export.py coverage --split loao                   # -> data/predictor/for_coverage/
-python coverage/experiments.py --data data/predictor/for_coverage --split loao
+python coverage/experiments.py --data data/predictor/for_coverage --split loao --tag _lgbm
 ```
 
-Her scripts write to `coverage/results/`, so the last command overwrites the stand-in's results
-there. The same predictions scored with her policies are already in
+Her scripts write to `coverage/results/`; `--tag _lgbm` keeps these results beside the
+stand-in's (`results_loao_lgbm.csv`). The same predictions scored with her policies are already in
 `results/lgbm_gold_{loao,temporal}_policy.csv` (`evaluate.py`). The temporal split covers the
 same 31 agents as hers; tracking needs a median of 56.7% of full-run compute there, against
 63% for the stand-in.
@@ -1782,11 +1782,14 @@ levers above are information that arrives early and agent-level calibration.
 
 ## What this does not show yet
 
-- **One agent live.** OpenHands with Qwen3-Coder-30B ran live on 100 Verified tasks with the
-  stopping rule in the loop (`results/live_openhands_verified.md`). Every other number comes from
-  replaying logged runs, the rehearsal through Rishi's real plug-in included. The live stop runs
-  start only 5 to 8 runs per batch of 50, so they check that the error bars hold; the saving is
-  measured by replaying the live full runs.
+- **Two live checks, both small.** OpenHands with Qwen3-Coder-30B ran live on 100 Verified tasks
+  with the stopping rule in the loop (`results/live_openhands_verified.md`), and mini-swe-agent
+  with the same model ran the four tool A/B arms live on 100 tasks ("Live result" in
+  `tool_ab/README.md`). Every other number comes from replaying logged runs, the rehearsal
+  through Rishi's real plug-in included. The live stop runs start only 5 to 8 runs per batch of
+  50 (16 of 100 in the tool A/B run), so they check that the error bars hold. For OpenHands the
+  saving is measured by replaying the live full runs; the tool A/B run's token share (7 to 10%)
+  is measured directly against its full run.
 - **The balanced design's proof needs a second reader.** THEORY_BALANCED.md proves the
   `balanced` interval from standard results and every identity is checked numerically, but
   nobody has yet read it step by step. `runtime.py` defaults to the standard design, whose

@@ -259,6 +259,10 @@ about $44 for the full run. Full report: `results/stop_run_report.md` (and `.jso
   interval (-0.050 to +0.009) misses its full-run difference (-0.070): a normal interval from 15
   nonzero values is unreliable, and the full run's outcomes are themselves one draw of a
   stochastic agent (the baseline's sympy__sympy-23950 resolved in one run and not the other).
+- **The calibration saw these tasks.** The one calibration shift was fitted on the baseline's
+  full-run outcomes for the same 100 tasks. The estimates stay unbiased whatever the shift is,
+  but a real evaluation would fit it on a pilot or an earlier agent, and its intervals could be
+  a little wider than these.
 - **The offline rehearsal predicted this.** `predictor/plugin_rehearsal.py` on the logged v2
   runs with the same settings gave the same pattern: 88% stopped, 7-10% of tokens, every
   arm covered, no detectable difference.
@@ -266,7 +270,7 @@ about $44 for the full run. Full report: `results/stop_run_report.md` (and `.jso
   was stopped before step 1 here, so all 100 tasks count in every arm. Run data (trajectories,
   stop records, decision logs) stays out of git, in `data/tool_ab/remote/stop-100/`.
 
-## Notes for the team
+## Implementation notes
 
 - **Sandbox commands run in bash with conda `testbed` active.** mini-swe-agent's `swerex_modal`
   environment runs commands under `/bin/sh` and replaces the sandbox's environment, so `BASH_ENV` is

@@ -7,28 +7,50 @@ Early-stopped agent evaluations give wrong confidence intervals. This project st
 ## Setup
 
 ```bash
-git clone <repo-url> && cd shortstop
+git clone https://github.com/vedanti02/shortstop.git && cd shortstop
 python3 -m venv .venv && source .venv/bin/activate
 pip install -U pip
 pip install -e ".[dev]"
 pytest
 ```
 
-Extras: `pip install -e ".[dev,predictor]"` adds LightGBM (on macOS, run `brew install libomp` first).
+Extras: `pip install -e ".[dev,predictor]"` adds what the learned predictor needs (LightGBM, SciPy, PyArrow, `huggingface_hub`; on macOS, run `brew install libomp` first). The plug-ins have their own setup in `tool_ab/README.md` and `openhands_plugin/README.md`.
+
+## Results
+
+All numbers are for SWE-bench Verified; each folder's README has the commands and the caveats.
+
+- **Deterministic early stopping gives wrong intervals.** Stopping at a prediction below 0.05 or
+  above 0.95 uses 60% of the compute, and its 95% interval covers the true rate 88.2% of the
+  time on average and 0.3% for the worst agent. It also puts 18 of 109 close agent pairs in
+  the wrong order ([coverage/README.md](coverage/README.md)).
+- **Randomized stopping keeps the interval valid.** Coverage is 94.8 to 95.2%, and an interval
+  as narrow as full runs give costs 43.4% (`balanced` design) or 48.9% (`standard`) of
+  full-run compute. Task subsampling costs 100%.
+- **Against methods from the literature**, `balanced` is the cheapest valid method and
+  `standard` ties with stratified PPI++ (49.7%); PPI++ is safer for an agent the predictor
+  misjudges ([comparison](coverage/README.md#comparison-with-methods-from-the-literature)).
+- **Live tool A/B test** (mini-swe-agent, Qwen3-Coder-30B, 100 tasks, four arms): every arm's
+  interval contains its full-run rate for 7 to 10% of the tokens, but no tool change is
+  detectable at that precision; the full runs found one change worse by 13 points
+  ([tool_ab/README.md](tool_ab/README.md)).
+- **OpenHands**: on Verified tasks the same predictor needs 44 to 50% of full-run compute; on
+  other tasks it does not transfer (111 to 126%) and a predictor trained on OpenHands runs
+  needs 88 to 90% ([predictor/README.md](predictor/README.md)).
+
+![Coverage and compute for a fixed interval width](coverage/results/headline_loao_lgbm.png)
 
 ## Layout
 
-| Path | Owner | What goes here |
+| Path | Owner | What is here |
 | --- | --- | --- |
-| `src/shortstop/` | shared | The day-one contract: trajectory format, predictor interface, reference estimator |
-| `coverage/` | Vedanti | The finding, the estimator, confidence intervals, coverage and cost plots |
-| `predictor/` | Deepika | The learned step predictor, compared against LightGBM |
-| `tool_ab/` | Rishi | Tool A/B agent runs and the mini-swe-agent plug-in |
-| `openhands_plugin/` | shared | The same continue-or-stop hook for the OpenHands agent SDK |
+| `src/shortstop/` | shared | Trajectory format, predictor interface, reference estimator |
+| `coverage/` | Vedanti | The finding, the stopping policy and its proofs ([THEORY.md](coverage/THEORY.md)), baselines and the literature comparison |
+| `predictor/` | Deepika | The LightGBM step predictor, the runtime designs, the `balanced` proof ([THEORY_BALANCED.md](predictor/THEORY_BALANCED.md)), live monitoring |
+| `tool_ab/` | Rishi | The mini-swe-agent plug-in, the Modal pipeline and the tool A/B runs |
+| `openhands_plugin/` | Vedanti | The same continue-or-stop hook for the OpenHands agent SDK |
 | `data/` | everyone | Local trajectories and outputs. Not committed |
-| `tests/` | shared | Tests for the shared contract |
-
-Each slice is end to end with its own data and its own stand-ins for the other pieces. Pieces are combined only at integration (Nov 28 to 30).
+| `tests/` | shared | Tests for the estimator, policies, runtime and baselines |
 
 ## Shared contract
 
@@ -49,19 +71,6 @@ Y_hat = f_0 + sum_{k=1..s} (f_k - f_{k-1}) / (p_1 * ... * p_k)
 ```
 
 A reference implementation is in `src/shortstop/estimator.py`.
-
-## Working together
-
-- Branch off `main`, open a pull request, and keep changes inside your own folder where you can.
-- Changes to `src/shortstop/` affect everyone, so flag them to the team first.
-- Keep data out of git. Put it in `data/` and note in your folder's README where it came from.
-
-## Timeline
-
-- Week of Nov 16: learned predictor, cost-optimal stopping policy, start tool A/B runs
-- Week of Nov 23: finish tool A/B experiments, package the plug-in
-- Nov 28 to 30: integration
-- Dec 1: poster and public repo
 
 ## Licence
 

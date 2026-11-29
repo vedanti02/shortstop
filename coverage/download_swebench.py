@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import http.client
 import json
 import re
 import time
@@ -40,7 +41,7 @@ def fetch(url: str, tries: int = 4) -> bytes:
             if e.code == 404:
                 raise
             last = e
-        except Exception as e:  # timeouts, dropped connections
+        except (OSError, http.client.HTTPException) as e:  # timeouts, dropped connections
             last = e
         time.sleep(2**attempt)
     raise last

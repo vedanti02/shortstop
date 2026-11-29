@@ -3,8 +3,15 @@
 Two results: the cost-optimal stopping policy, and why the confidence intervals are
 valid. Theorem 1 and Theorem 2 are proved from standard results under the assumptions
 listed; the finite-sample statement in Section 3 is a heuristic and is labelled as one.
-The file was revised on Nov 20 after a first outside review. It still needs a reader who
-checks each step.
+The proofs were revised after one outside review and are checked against simulation in
+`tests/`; they have not been peer reviewed.
+
+The estimator is the randomized-truncation ("Russian roulette") estimator of McLeish (2011,
+"A general method for debiasing a Monte Carlo estimator") and Rhee and Glynn (2015, "Unbiased
+estimation with square root convergence for SDE models", Operations Research 63(5)), applied
+to the sequence of predictions inside one agent run. Lemmas 1 and 2 are the standard
+unbiasedness and variance results in this notation; the stopping policy of Theorem 1, with
+per-step costs and a floor, is derived here.
 
 ## 1. Setup
 
