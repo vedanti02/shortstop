@@ -65,6 +65,7 @@ needs a second reader, and very weak agents are still expensive. See
 - [Learned remaining cost: a trained component that beats the hand-made policies](#learned-remaining-cost-a-trained-component-that-beats-the-hand-made-policies): main result 1
 - [Balanced stopping decisions and the three designs](#balanced-stopping-decisions-and-the-three-designs): main result 2
 - [A second benchmark: the SWE-rebench leaderboard](#a-second-benchmark-the-swe-rebench-leaderboard): everything repeated on a second benchmark
+- [A third check: logged OpenHands runs](#a-third-check-logged-openhands-runs-the-predictor-does-not-transfer): the predictor does not transfer to OpenHands
 - [How we got here](#how-we-got-here): the detailed record: checks, deep dive, literature, theory
 - [What this does not show yet](#what-this-does-not-show-yet): limits and open work
 
@@ -834,6 +835,45 @@ changes (same model, same scaffold, the closest analogue of a tool tweak) it cut
 31%, two thirds of the way to the floor that luck sets. With 5 runs per task the reference
 rate is much sharper than SWE-bench Verified's single run, which is why the gain here is
 larger than in `paired_check.py`.
+
+## A third check: logged OpenHands runs (the predictor does not transfer)
+
+`openhands_check.py` replays logged OpenHands runs through the runtime models, as
+`tool_ab_check.py` does for the Qwen runs: Nebius's trajectories (Qwen3-Coder-480B, OpenHands
+0.54, SWE-rebench tasks), one run per task, two batches of 500 tasks, steps rendered as the
+OpenHands plug-in renders live ones. Scaffold, model and tasks all differ from the training data.
+
+```bash
+python predictor/convert_openhands.py nebius --max-runs 12000
+python -I predictor/openhands_check.py        # -> results/openhands_{signal,designs}.csv
+```
+
+Compute for the reported width, relative to full runs (coverage), 1,000 resampled replicates:
+
+| | Batch 0 (44% solved) | Batch 1 (52% solved) | 37 Verified agents |
+| --- | --- | --- | --- |
+| As trained: tracking | 130% (94%) | 121% (95%) | 51.3% (94%) |
+| As trained: `standard` | 126% (96%) | 115% (96%) | 47.7% (95%) |
+| As trained: `balanced` | 124% (96%) | 118% (96%) | 45.4% (95%) |
+| Cross-fit calibration: `standard` | 111% (96%) | 111% (96%) | |
+| Oracle calibration: `standard` | 108% (96%) | 111% (96%) | |
+
+- **Early stopping costs more than full runs here**, under every design, and calibration does
+  not rescue it: the mean prediction is nearly right once shifted (0.44 against 0.44, 0.52
+  against 0.52), so the problem is ranking, not level.
+- **The intervals stay valid** (94 to 97%), as the estimator guarantees whatever the predictor.
+- **The predictor barely ranks these runs.** AUC before step 1 is 0.65 (0.92 on held-out
+  Verified agents), and the Brier score gets worse as a run goes on: 0.25 before step 1 and
+  0.29 to 0.34 at 75% of the run, above the 0.25 of a constant 0.5.
+- **Likely causes, not separated here.** These are not Verified tasks, so the task's solve rate
+  among the training agents, the strongest step-0 feature, is missing and falls back to its
+  default. The mid-run features were learned from mini-swe-agent runs of other models; that
+  the prediction gets worse during a run suggests they mean something else in OpenHands runs.
+- **Caveats.** The dataset logs no token usage, so cost is characters / 4. All runs come from
+  one model. This is a logged-run replay, not a live OpenHands evaluation.
+- **What it means for the OpenHands plug-in:** the score is unbiased, but to save compute it
+  needs a predictor trained on OpenHands runs. The converted Nebius and CoderForge runs
+  (about 316K) are the data for that.
 
 ## How we got here
 

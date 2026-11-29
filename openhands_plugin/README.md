@@ -313,8 +313,11 @@ Not tested:
 
 - A multi-step run with a real model (see above for the single-step one).
 - A SWE-bench task, a Docker or remote sandbox, or the OpenHands benchmarks harness.
-- Whether the learned predictor saves compute on OpenHands runs. The check above shows that
-  it answers correctly, not that its predictions are good for this harness.
+- A live OpenHands evaluation with the learned predictor. An offline replay of logged
+  OpenHands runs (`predictor/openhands_check.py`; see "A third check" in `predictor/README.md`)
+  found that the predictor trained on mini-swe-agent runs does not transfer: early stopping
+  needs 111 to 126% of full-run compute there, with valid intervals. Until a predictor is
+  trained on OpenHands runs, expect an unbiased score but no saving.
 - `predictor/live_monitor.py` on this plug-in's output.
 - Condensers, critics, MCP tools, sub-agents, model fallbacks, several conversations in
   parallel threads.
