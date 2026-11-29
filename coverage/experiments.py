@@ -122,13 +122,16 @@ def main() -> None:
     args = parser.parse_args()
     suffix = (f"_n{args.tasks}" if args.tasks else "") + args.tag
     out = Path(__file__).parent / "results" / f"results_{args.split}{suffix}.csv"
-    if args.only and not out.exists():  # checked first: appending to nothing left an empty file
-        raise SystemExit(f"{out} does not exist yet; run without --only first")
+    methods = {name: m for name, m in METHODS.items() if name.startswith(args.only)} if args.only else None
+    if args.only:  # checked before any simulation
+        if not methods:
+            raise SystemExit(f"no method starts with {args.only!r}")
+        if not out.exists():  # appending to nothing left an empty file
+            raise SystemExit(f"{out} does not exist yet; run without --only first")
+        if pd.read_csv(out)["method"].isin(methods).any():
+            raise SystemExit(f"{out} already has rows for {sorted(methods)}; rerun without --only")
 
     predictions = pd.read_pickle(args.data / f"predictions_{args.split}.pkl")
-    methods = {name: m for name, m in METHODS.items() if name.startswith(args.only)} if args.only else None
-    if args.only and not methods:
-        raise SystemExit(f"no method starts with {args.only!r}")
     # A separate random stream for --only, so it never depends on which other methods ran.
     rng = np.random.default_rng([0, 1] if args.only else 0)
     rows = []
@@ -141,10 +144,7 @@ def main() -> None:
     out.parent.mkdir(exist_ok=True)
     if args.only:
         with out.open("a") as f:  # appended as text: the existing rows stay byte for byte
-            kept = pd.read_csv(out)
-            if kept["method"].isin(methods).any():
-                raise SystemExit(f"{out} already has rows for {sorted(methods)}; rerun without --only")
-            results[kept.columns].to_csv(f, index=False, header=False)
+            results[pd.read_csv(out).columns].to_csv(f, index=False, header=False)
         results = pd.read_csv(out)
     else:
         results.to_csv(out, index=False)

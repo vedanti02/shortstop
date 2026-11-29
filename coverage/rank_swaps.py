@@ -23,7 +23,9 @@ def swapped_pairs(results: pd.DataFrame, method: str, gap: float) -> tuple[int, 
     """(pairs in the wrong order, pairs within gap) for one method."""
     rows = results[results["method"] == method].set_index("agent")
     true, expected = rows["true_rate"], rows["true_rate"] + rows["bias"]
-    close = [(a, b) for a, b in combinations(rows.index, 2) if abs(true[a] - true[b]) <= gap]
+    # Rates are multiples of 1/500, so a gap of exactly 3 points must not hinge on float rounding;
+    # pairs with identical rates have no right order and are left out.
+    close = [(a, b) for a, b in combinations(rows.index, 2) if 0 < abs(true[a] - true[b]) <= gap + 1e-9]
     return sum((true[a] - true[b]) * (expected[a] - expected[b]) < 0 for a, b in close), len(close)
 
 

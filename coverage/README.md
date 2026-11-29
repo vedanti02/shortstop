@@ -186,7 +186,9 @@ Stand-in predictor, leave-one-agent-out, 37 agents. Full tables are in `results/
   keeps the interval honest (94.1% to 94.9%; the 10% setting is a little low because its
   interval rests on 50 runs), but the interval widens exactly as fast as the compute falls:
   the same width costs 100% of full runs at any fraction. It does not use the predictor, so its
-  rows are the same for both predictors. Randomized stopping is the only method here that is
+  rows are the same for both predictors. They were appended with `experiments.py --only "task
+  subsampling"`, which draws from its own random stream, so a plain run gives equivalent but not
+  identical rows. Randomized stopping is the only method here that is
   both valid and cheaper than full runs.
 
 ![Headline figure](results/headline_loao.png)
@@ -218,10 +220,11 @@ Leave-one-agent-out, 37 agents:
 - **The finding holds with the better predictor.** Deterministic stopping still loses coverage
   as soon as it saves compute: 9 of 37 agents fall below 90% coverage at 0.05/0.95 and 23 of 37
   at 0.1/0.9.
-- **It still reorders close agents** (`rank_swaps.py --tag _lgbm`). Of the 108 agent pairs
-  within 3 points of each other, deterministic stopping puts 18 in the wrong order at 0.05/0.95
-  (median bias 0.8 points) and 26 at 0.1/0.9, against 8 and 28 with the stand-in. Tracking and
-  task subsampling show 1 or 2, which is noise in the simulated bias of an unbiased method.
+- **It still reorders close agents** (`rank_swaps.py --tag _lgbm`). Of the 109 agent pairs
+  within 3 points of each other (pairs with identical rates left out), deterministic stopping
+  puts 18 in the wrong order at 0.05/0.95 (median bias 0.8 points) and 27 at 0.1/0.9, against 8
+  and 29 with the stand-in. Tracking and task subsampling show 0 to 2, which is noise in the
+  simulated bias of an unbiased method.
   These are systematic swaps: the count compares expected scores (true rate plus bias), so it
   leaves out the chance that one evaluation's noise reorders a close pair, which any method with
   an interval several points wide also risks.
@@ -253,7 +256,7 @@ more than full runs) use it too.
 | Ours | `balanced` design | 8.6% | 95.2% (93.6%) | 0.1 pts | 45.4% | **43.4%** | 1.11x | 1 |
 | Ours | `standard` design | 8.6% | 94.8% (92.5%) | 0.1 pts | 47.7% | **48.9%** | 3.18x | 2 |
 | Ours | Tracking, kappa = 0.5 | 13% | 94.8% (93.5%) | 0.1 pts | 53.1% | 54.2% | 3.77x | 2 |
-| Label-efficient | Stratified PPI++, 10% of tasks | 10% | 93.4% (92.5%) | 0.1 pts | 47.0% | 49.7% | 0.84x | 0 |
+| Label-efficient | Stratified PPI++, 10% of tasks | 10% | 94.4% (93.2%) | 0.1 pts | 51.6% | 49.7% | 0.84x | 0 |
 | Label-efficient | PPI++, 10% of tasks | 10% | 94.0% (92.2%) | 0.1 pts | 49.7% | 51.5% | 0.97x | 0 |
 | Label-efficient | Active inference, 10% | 10% | 94.7% (93.2%) | 0.1 pts | 53.6% | 54.4% | 5.63x | 3 |
 | Label-efficient | One-shot (PPI, fixed weight), 20% | 20% | 94.8% (94.2%) | 0.1 pts | 64.1% | 64.4% | 4.54x | 3 |
@@ -261,43 +264,49 @@ more than full runs) use it too.
 | Stops inside a run | Failure abort at 0.05 / 0.1 | 75% / 69% | 93.1% (75.5%) / 90.1% (59.9%) | 0.5 / 1.0 pts | not valid | not valid | | |
 | Stops inside a run | EarlyEval-style 0.05/0.95 | 60% | 88.2% (0.3%) | 1.2 pts | not valid | not valid | | |
 | Stops inside a run | Soft imputation 0.05/0.95 | 60% | 86.6% (0.0%) | 1.3 pts | not valid | not valid | | |
-| Compression | Anchor tasks, 50 / 100 tasks | 12% / 24% | 0% for some agents | 2.9 / 2.8 pts | not valid | not valid | | |
+| Compression | Anchor tasks, 50 / 100 tasks | 12% / 24% | 96.4% / 95.3% (0% for one agent) | 2.9 / 2.8 pts | not valid | not valid | | |
 
 Our two designs' rows are from `predictor/results/balanced.csv` (the same predictions, with the
 learned remaining-cost policy, 1,000 replicates); compute used is its `cost_fraction` column,
-6.8% to 11.2% across agents. The literature rows use 2,000 replicates, and their actual column
-is `relative_compute_actual`. For the rows from `experiments.py`, the actual column is its exact
-`relative_compute`, which the replicates' spread matches within 0.3 points, and the reported
-column comes from `ci_half_width`.
+7% to 11% across agents. The literature rows use 2,000 replicates, and their actual column is
+`relative_compute_actual`; the literature CSVs also hold 5% and 9% of tasks, drawn from their
+own random stream, which the bullets below use. For the rows from `experiments.py`, the actual
+column is its exact `relative_compute`, which the replicates' spread matches within 0.3 points,
+and the reported column comes from `ci_half_width`.
 
-- **Every method that stops inside a run loses coverage.** Aborting predicted failures only
-  (FailFast, arXiv 2608.03222; Doomed from the Start, arXiv 2607.06503) is the mildest: 93.1%
-  on average at the strictest threshold, but 75.5% for the worst agent, with every error in
-  the same direction. Scoring a stopped run by its prediction instead of a hard label does not
-  help (86.6%).
-- **At the actual spread, our two designs are the cheapest valid methods.** `balanced` needs
-  43.4% and `standard` 48.9%, against 49.7% for stratified PPI++ (Fisch et al., arXiv
-  2406.04291) and 51.5% for PPI++ (Angelopoulos et al., arXiv 2311.01453), which never stop
-  inside a run. By reported width stratified PPI++ (47.0%) edges out `standard` (47.7%), but
-  only because its intervals run slightly narrow (93.4%). Plain tracking (54.2%) is behind both
-  PPI++ variants, so the lead comes from the learned remaining cost and the balanced draws. Most
-  of the saving comes from the step-0 prediction either way; stopping inside the run adds a few
-  points.
+- **Every deterministic rule that stops inside a run loses coverage.** Aborting predicted
+  failures only (FailFast, arXiv 2608.03222; Doomed from the Start, arXiv 2607.06503) covers
+  93.1% on average at its strictest threshold, but 75.5% for the worst agent, with every error
+  in the same direction: worse for that agent than the two-sided rule at 0.02/0.98 (94.6%,
+  worst agent 90.3%) at similar compute. Scoring a stopped run by its prediction instead of a
+  hard label does not help (86.6%).
+- **`balanced` is the cheapest valid method, and `standard` ties with stratified PPI++.** At the
+  actual spread `balanced` needs 43.4% and `standard` 48.9%, against 49.7% for stratified PPI++
+  (Fisch et al., arXiv 2406.04291) and 51.5% for PPI++ (Angelopoulos et al., arXiv 2311.01453)
+  at 10% of tasks; neither stops inside a run. They get cheaper as the fraction of tasks falls:
+  at 9%, about what our designs use, stratified PPI++ needs 49.3% (94.3% coverage), level with
+  `standard` given Monte Carlo noise of about 0.4 points, and at 5% it needs 48.0% but covers
+  only 92.4% (85.1% for the worst agent). Plain tracking (54.2%) is behind both PPI++ variants,
+  so `standard` owes its place to the learned remaining cost, and `balanced` its lead to the
+  balanced draws. Most of the saving comes from the step-0 prediction either way; stopping
+  inside the run adds a few points.
 - **PPI++ is safer in the worst case.** Its fitted weight shrinks a predictor that misjudges the
-  agent, so it never costs more than full runs (0.97x at worst). Our designs cost 3.18x and
-  1.11x for their worst agent, and active inference (Zrnic and Candès, arXiv 2403.03208), which
-  like ours trusts the predictor's own uncertainty, 5.63x. A fitted weight on our step-0 term is
-  the obvious way to get both.
-- **The label-efficient intervals run slightly low at 10% of tasks** (93.4% and 94.0%), because
-  they rest on 50 finished runs; at 20% they are 94.3% and 94.5%, for 55.6% and 57.0% at the
-  actual spread.
+  agent, so it costs about full runs at most (0.97x at worst here, 1.01x in a rerun with another
+  seed). Our designs cost 3.18x and 1.11x for their worst agent, and active inference (Zrnic and
+  Candès, arXiv 2403.03208), which like ours trusts the predictor's own uncertainty, 5.63x. A
+  fitted weight on our step-0 term is the obvious way to get both.
+- **A weight fitted on few finished runs narrows the interval.** Stratified PPI++ fits a weight
+  in each stratum from 10 runs at 10% of tasks, so its residual variance divides by m − 2, as for
+  any fitted regression: with m − 1 it covered 93.4%, now 94.4%. Plain PPI++ keeps the paper's
+  plug-in variance and covers 94.0%. At 20% of tasks they cover 94.7% and 94.5%, for 55.6% and
+  57.0% at the actual spread.
 - **Anchor tasks** (Anchor Points, arXiv 2309.08638; the selection step of tinyBenchmarks, arXiv
   2402.14992, without its IRT estimator) are off by 2.9 points on average and have no interval
   of their own: the clusters come from the other agents' results, and a new agent need not
   follow them. Their rows also vary a little between machines, because k-means clusters
   slightly differently (bias within 0.3 points).
 - **On the temporal split** (31 agents) the literature methods keep their order: stratified
-  PPI++ 53.1%, PPI++ 56.0% and active inference 62.3% at the actual spread (50.5%, 53.9% and
+  PPI++ 53.1%, PPI++ 56.0% and active inference 62.3% at the actual spread (55.6%, 53.9% and
   62.1% by reported width), and failure abort at 0.05 covers 91.4%. Our two designs were
   simulated on the leave-one-agent-out split only.
 - **Not compared:** Speculative Evaluation (arXiv 2609.28560) allocates repeated runs across

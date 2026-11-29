@@ -33,7 +33,8 @@ Benchmark compression (choose a few tasks from other agents' results; no interva
                         al., arXiv 2309.08638; the selection step of tinyBenchmarks, arXiv
                         2402.14992, without its IRT estimator). Here a replicate is a new
                         clustering seed, the tasks are not resampled, and the interval is the
-                        binomial one for k tasks.
+                        binomial one for k tasks. On the temporal split the clusters use every
+                        other agent in the file, later ones included, so they see the future.
 
 Output: coverage/results/literature_<split><tag>.csv, with the columns of experiments.py plus
 relative_compute_actual: the compute for a given width from the actual spread of the scores,
@@ -50,6 +51,9 @@ import pandas as pd
 from experiments import Z, pad_runs, sample_estimates
 
 QS = [0.1, 0.2, 0.5]
+# Lower fractions: 0.09 is about the compute our designs use (8.6%), 0.05 is below it. They draw
+# from their own random stream (main), so adding them left every row for QS unchanged.
+EXTRA_QS = [0.05, 0.09]
 
 
 def summarize(mean: np.ndarray, half: np.ndarray, paid: np.ndarray, y: np.ndarray, full_cost: float,
@@ -124,7 +128,10 @@ def stratified_ppi(y, f, q: float, rng, strata: int = 5):
     finished tasks). The strata are quantiles of the batch's own predictions, so their make-up
     changes with the batch. The variance is therefore the task-sampling term theta (1 - theta) / n
     plus the design variance given the batch: within each stratum of N tasks with m finished,
-    (1 - m / N) s^2(Y - lambda f) / m for the estimate mean_finished(Y - lambda f) + lambda mean_all(f)."""
+    (1 - m / N) s^2(Y - lambda f) / m for the estimate mean_finished(Y - lambda f) + lambda mean_all(f).
+    s^2 divides by m - 2, as for any regression estimator with a fitted slope (Cochran, Sampling
+    Techniques, chapter 7): the mean and lambda both come from the m finished runs, 10 per stratum
+    at q = 0.1, and with m - 1 the intervals ran narrow (93.4% coverage on the LightGBM runs)."""
     n = y.shape[1]
     order_all = f.argsort(axis=1)
     bounds = [h * n // strata for h in range(strata + 1)]
@@ -141,7 +148,7 @@ def stratified_ppi(y, f, q: float, rng, strata: int = 5):
         cov = np.where(labelled, dy * df, 0.0).sum(axis=1) / (m - 1)
         var_f = np.where(labelled, df**2, 0.0).sum(axis=1) / (m - 1)
         lam = np.clip(cov / np.maximum(var_f, 1e-12), 0.0, 1.0)
-        resid_var = np.where(labelled, (dy - lam[:, None] * df) ** 2, 0.0).sum(axis=1) / (m - 1)
+        resid_var = np.where(labelled, (dy - lam[:, None] * df) ** 2, 0.0).sum(axis=1) / np.maximum(m - 2, 1)
         estimate = estimate + size / n * (mu_y + lam * (fs.mean(axis=1) - mu_f))
         design = design + (size / n) ** 2 * (1 - m / size) * resid_var / m
         np.put_along_axis(labelled_all, order, labelled, 1)
@@ -172,7 +179,7 @@ def anchor_tasks(others: np.ndarray, k: int, seed: int) -> tuple[np.ndarray, np.
     return dist.argmin(axis=0)[keep], weight[keep]
 
 
-def evaluate_agent(F, cost, others: np.ndarray, replicates: int, rng, seeds: int) -> list[dict]:
+def evaluate_agent(F, cost, others: np.ndarray, replicates: int, rng, seeds: int, rng_extra=None) -> list[dict]:
     y, f0, task_cost = F[:, -1], F[:, 0], cost.sum(axis=1)
     n, full_cost = len(F), cost.sum(axis=1).mean()
     idx = rng.integers(0, n, (replicates, n))
@@ -188,21 +195,24 @@ def evaluate_agent(F, cost, others: np.ndarray, replicates: int, rng, seeds: int
         label, paid = soft_imputation(F, cost, lo, hi)
         add(f"soft imputation {lo}/{hi}", "deterministic", per_task(label[idx], paid[idx], y, full_cost))
 
-    for q in QS:
-        labelled = uniform_labels(idx.shape, q, rng)
+    def label_efficient(q: float, gen) -> None:
+        labelled = uniform_labels(idx.shape, q, gen)
         est, var = ppi_plus(y[idx], f0[idx], labelled)
         paid = np.where(labelled, task_cost[idx], 0.0).mean(axis=1)
         add(f"PPI++ q={q}", "label-efficient", summarize(est, Z * np.sqrt(var), paid, y, full_cost, n))
 
-        est, var, labelled = stratified_ppi(y[idx], f0[idx], q, rng)
+        est, var, labelled = stratified_ppi(y[idx], f0[idx], q, gen)
         paid = np.where(labelled, task_cost[idx], 0.0).mean(axis=1)
         add(f"stratified PPI++ q={q}", "label-efficient", summarize(est, Z * np.sqrt(var), paid, y, full_cost, n))
 
         reach = np.repeat(active_probabilities(f0, q)[:, None], F.shape[1] - 1, axis=1)
-        estimates = sample_estimates(F, reach, idx, rng)
+        estimates = sample_estimates(F, reach, idx, gen)
         # expected cost of the design, as experiments.py reports for randomized methods
         paid = np.broadcast_to((active_probabilities(f0, q) * task_cost)[idx].mean(axis=1, keepdims=True), idx.shape)
         add(f"active inference q={q}", "label-efficient", per_task(estimates, paid, y, full_cost))
+
+    for q in QS:
+        label_efficient(q, rng)
 
     for k in [50, 100]:
         est, half, paid = np.empty(seeds), np.empty(seeds), np.empty(seeds)
@@ -215,6 +225,10 @@ def evaluate_agent(F, cost, others: np.ndarray, replicates: int, rng, seeds: int
         stats = summarize(est, half, paid, y, full_cost, n)
         stats["relative_compute_actual"] = float("nan")  # the seeds vary the clustering, not the tasks
         add(f"anchor tasks k={k}", "compression", stats)
+
+    if rng_extra is not None:  # last, on the same resampled tasks idx
+        for q in EXTRA_QS:
+            label_efficient(q, rng_extra)
     return rows
 
 
@@ -230,23 +244,25 @@ def main() -> None:
     predictions = pd.read_pickle(args.data / f"predictions_{args.split}.pkl")
     outcomes = (predictions[predictions["k"] == 0].pivot(index="task_id", columns="agent", values="outcome")
                 .sort_index())
-    rng = np.random.default_rng(0)
+    rng, rng_extra = np.random.default_rng(0), np.random.default_rng([0, 2])  # EXTRA_QS use their own
     rows = []
     for agent, agent_rows in predictions.groupby("agent", sort=True):
         F, cost = pad_runs(agent_rows)  # tasks in sorted order, as in `outcomes`
         others = outcomes.loc[sorted(agent_rows["task_id"].unique())].drop(columns=agent)
         others = others.dropna(axis=1).to_numpy(dtype=float)  # agents with a run of every task
-        rows += [{"agent": agent, **r} for r in evaluate_agent(F, cost, others, args.replicates, rng, args.anchor_seeds)]
+        rows += [{"agent": agent, **r}
+                 for r in evaluate_agent(F, cost, others, args.replicates, rng, args.anchor_seeds, rng_extra)]
         print(f"done {agent}", flush=True)
 
     results = pd.DataFrame(rows)
     out = Path(__file__).parent / "results" / f"literature_{args.split}{args.tag}.csv"
     results.to_csv(out, index=False)
+    geo = lambda s: float(np.exp(np.log(s).mean()))  # geometric mean, as in the README
     summary = results.groupby("method", sort=False).agg(
         coverage=("coverage", "mean"), worst_coverage=("coverage", "min"),
         mean_abs_bias=("bias", lambda b: b.abs().mean()), cost_fraction=("cost_fraction", "mean"),
-        median_relative_compute=("relative_compute", "median"),
-        worst_relative_compute=("relative_compute", "max"))
+        relative_compute=("relative_compute", geo), relative_compute_actual=("relative_compute_actual", geo),
+        worst_relative_compute_actual=("relative_compute_actual", "max"))
     print(summary.round(3).to_string())
     print(f"wrote {out}")
 
