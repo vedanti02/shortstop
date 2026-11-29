@@ -41,6 +41,18 @@ def test_active_probabilities_follow_the_uncertainty_and_meet_the_budget():
     assert pi[1] == pi[2] == pi.max() and pi[0] == pytest.approx(pi[4]) and pi[0] == pi.min()
 
 
+def test_compute_from_the_actual_spread_does_not_reward_a_narrow_interval():
+    rng = np.random.default_rng(0)
+    y = (rng.random(500) < 0.4).astype(float)
+    mean = y.mean() + rng.normal(0, 0.03, 2000)  # batch scores that spread by 0.03
+    paid = np.ones(2000)
+    honest = lit.summarize(mean, np.full(2000, 1.96 * 0.03), paid, y, 1.0, 500)
+    narrow = lit.summarize(mean, np.full(2000, 1.96 * 0.02), paid, y, 1.0, 500)
+    assert narrow["relative_compute"] < honest["relative_compute"]                  # the reported width rewards it
+    assert narrow["relative_compute_actual"] == honest["relative_compute_actual"]   # the spread does not
+    assert honest["relative_compute_actual"] == pytest.approx(honest["relative_compute"], rel=0.1)
+
+
 def test_deterministic_rules_score_stopped_runs_as_described():
     #            f0    f1    f2    Y
     F = np.array([[0.5, 0.08, 0.6, 1.0],   # dips below 0.1 after one step, then would have passed

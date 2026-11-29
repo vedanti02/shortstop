@@ -35,7 +35,9 @@ Benchmark compression (choose a few tasks from other agents' results; no interva
                         clustering seed, the tasks are not resampled, and the interval is the
                         binomial one for k tasks.
 
-Output: coverage/results/literature_<split><tag>.csv, with the columns of experiments.py.
+Output: coverage/results/literature_<split><tag>.csv, with the columns of experiments.py plus
+relative_compute_actual: the compute for a given width from the actual spread of the scores,
+which an interval that is too narrow does not lower (empty for anchor tasks).
 """
 
 from __future__ import annotations
@@ -59,7 +61,10 @@ def summarize(mean: np.ndarray, half: np.ndarray, paid: np.ndarray, y: np.ndarra
             "rmse": float(np.sqrt(((mean - target) ** 2).mean())),
             "cost_fraction": float(paid.mean() / full_cost),
             # compute needed to reach a given *reported* width, relative to full runs
-            "relative_compute": float((half.mean() / Z) ** 2 * n * paid.mean() / (y.var() * full_cost))}
+            "relative_compute": float((half.mean() / Z) ** 2 * n * paid.mean() / (y.var() * full_cost)),
+            # the same from the actual spread of the scores, as relative_compute_actual in
+            # predictor/balanced.py: an interval that is too narrow does not lower it
+            "relative_compute_actual": float(mean.var() * n * paid.mean() / (y.var() * full_cost))}
 
 
 def per_task(estimates: np.ndarray, paid: np.ndarray, y: np.ndarray, full_cost: float) -> dict:
@@ -207,7 +212,9 @@ def evaluate_agent(F, cost, others: np.ndarray, replicates: int, rng, seeds: int
             p = np.clip(est[seed], 0, 1)
             half[seed] = Z * np.sqrt(p * (1 - p) / len(anchors))
             paid[seed] = task_cost[anchors].sum() / n
-        add(f"anchor tasks k={k}", "compression", summarize(est, half, paid, y, full_cost, n))
+        stats = summarize(est, half, paid, y, full_cost, n)
+        stats["relative_compute_actual"] = float("nan")  # the seeds vary the clustering, not the tasks
+        add(f"anchor tasks k={k}", "compression", stats)
     return rows
 
 

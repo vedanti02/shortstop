@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "coverage"))
 import experiments
@@ -30,3 +31,12 @@ def test_the_baseline_leaves_the_other_methods_random_numbers_alone():
     names = list(experiments.METHODS)
     first = next(i for i, name in enumerate(names) if name.startswith("task subsampling"))
     assert all(name.startswith("task subsampling") for name in names[first:])  # kept last
+
+
+def test_only_refuses_a_results_file_that_does_not_exist(tmp_path, monkeypatch):
+    out = Path(experiments.__file__).parent / "results" / "results_loao_no_such_tag.csv"
+    monkeypatch.setattr(sys, "argv", ["experiments.py", "--data", str(tmp_path), "--tag", "_no_such_tag",
+                                      "--only", "task subsampling"])
+    with pytest.raises(SystemExit, match="does not exist yet"):
+        experiments.main()
+    assert not out.exists()  # and no empty file is left behind

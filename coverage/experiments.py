@@ -120,6 +120,10 @@ def main() -> None:
     parser.add_argument("--only", help="run only the methods whose name starts with this, and add them to "
                                        "the existing results file, whose other rows are kept as they are")
     args = parser.parse_args()
+    suffix = (f"_n{args.tasks}" if args.tasks else "") + args.tag
+    out = Path(__file__).parent / "results" / f"results_{args.split}{suffix}.csv"
+    if args.only and not out.exists():  # checked first: appending to nothing left an empty file
+        raise SystemExit(f"{out} does not exist yet; run without --only first")
 
     predictions = pd.read_pickle(args.data / f"predictions_{args.split}.pkl")
     methods = {name: m for name, m in METHODS.items() if name.startswith(args.only)} if args.only else None
@@ -134,8 +138,6 @@ def main() -> None:
         print(f"done {agent}", flush=True)
 
     results = pd.DataFrame(rows)
-    suffix = (f"_n{args.tasks}" if args.tasks else "") + args.tag
-    out = Path(__file__).parent / "results" / f"results_{args.split}{suffix}.csv"
     out.parent.mkdir(exist_ok=True)
     if args.only:
         with out.open("a") as f:  # appended as text: the existing rows stay byte for byte

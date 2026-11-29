@@ -6,7 +6,8 @@
 A method's expected score for an agent is its true resolve rate plus the method's bias
 (experiments.py). For every pair of agents whose true rates are within --gap of each other, the
 pair is swapped if the expected scores order them the other way. An unbiased method swaps none
-in expectation; the few it shows are noise in the simulated bias.
+in expectation; the few it shows are noise in the simulated bias. Only these systematic swaps
+are counted: in any one evaluation, noise can still reorder close agents under every method.
 """
 
 from __future__ import annotations
