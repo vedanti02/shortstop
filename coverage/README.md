@@ -275,7 +275,7 @@ column is its exact `relative_compute`, which the replicates' spread matches wit
 and the reported column comes from `ci_half_width`.
 
 - **Every deterministic rule that stops inside a run loses coverage.** Aborting predicted
-  failures only (FailFast, arXiv 2608.03222; Doomed from the Start, arXiv 2607.06503) covers
+  failures only (Fail-Fast, Restart-Smart, arXiv 2608.03222; Doomed from the Start, arXiv 2607.06503) covers
   93.1% on average at its strictest threshold, but 75.5% for the worst agent, with every error
   in the same direction: worse for that agent than the two-sided rule at 0.02/0.98 (94.6%,
   worst agent 90.3%) at similar compute. Scoring a stopped run by its prediction instead of a
@@ -307,10 +307,12 @@ and the reported column comes from `ci_half_width`.
   slightly differently (bias within 0.3 points).
 - **On the temporal split** (31 agents) the literature methods keep their order: stratified
   PPI++ 53.1%, PPI++ 56.0% and active inference 62.3% at the actual spread (55.6%, 53.9% and
-  62.1% by reported width), and failure abort at 0.05 covers 91.4%. Our two designs were
-  simulated on the leave-one-agent-out split only.
+  62.1% by reported width), and failure abort at 0.05 covers 91.4%. Anchor tasks, clustered
+  on earlier agents' results only, are off by 3.6 points with 50 tasks and 3.4 with 100, and
+  their nominal interval covers 87%. Our two designs were simulated on the leave-one-agent-out
+  split only.
 - **Not compared:** Speculative Evaluation (arXiv 2609.28560) allocates repeated runs across
-  tasks and needs several runs per task; Cost-Optimal Active Evaluation (arXiv 2506.07949)
+  tasks and needs several runs per task; Cost-Optimal Active AI Model Evaluation (arXiv 2506.07949)
   chooses between a weak and a strong rater. Both could be combined with stopping inside a run.
 
 ## Follow-up checks

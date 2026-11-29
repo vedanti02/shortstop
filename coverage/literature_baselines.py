@@ -10,8 +10,8 @@ the interval contains the agent's resolve rate on all tasks.
 
 Stopping inside a run (deterministic; the score is not unbiased):
     failure abort       Stop a run once its prediction falls to `lo` and count it as failed;
-                        successes are never predicted (FailFast, arXiv 2608.03222; Doomed from
-                        the Start, arXiv 2607.06503).
+                        successes are never predicted (Fail-Fast, Restart-Smart, arXiv
+                        2608.03222; Doomed from the Start, arXiv 2607.06503).
     soft imputation     Stop at the first prediction outside (lo, hi) and score the run by the
                         prediction itself, which is unbiased only if the predictor is calibrated
                         for the agent. EarlyEval-style stopping in experiments.py scores the run
@@ -242,13 +242,17 @@ def main() -> None:
     args = parser.parse_args()
 
     predictions = pd.read_pickle(args.data / f"predictions_{args.split}.pkl")
-    outcomes = (predictions[predictions["k"] == 0].pivot(index="task_id", columns="agent", values="outcome")
-                .sort_index())
+    known = predictions
+    if args.split == "temporal":  # its first agents are scored by nothing, but anchors may use them
+        known = pd.read_pickle(args.data / "predictions_loao.pkl")
+    outcomes = known[known["k"] == 0].pivot(index="task_id", columns="agent", values="outcome").sort_index()
     rng, rng_extra = np.random.default_rng(0), np.random.default_rng([0, 2])  # EXTRA_QS use their own
     rows = []
     for agent, agent_rows in predictions.groupby("agent", sort=True):
         F, cost = pad_runs(agent_rows)  # tasks in sorted order, as in `outcomes`
         others = outcomes.loc[sorted(agent_rows["task_id"].unique())].drop(columns=agent)
+        if args.split == "temporal":  # as for the predictor: only agents submitted earlier
+            others = others[[a for a in others.columns if a[:8] < agent[:8]]]
         others = others.dropna(axis=1).to_numpy(dtype=float)  # agents with a run of every task
         rows += [{"agent": agent, **r}
                  for r in evaluate_agent(F, cost, others, args.replicates, rng, args.anchor_seeds, rng_extra)]

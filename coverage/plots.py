@@ -19,7 +19,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
 
-BLUE, ORANGE = "#2a78d6", "#eb6834"
+BLUE, ORANGE, GREEN = "#2a78d6", "#eb6834", "#1f8f6b"
 INK, MUTED, GRID, SURFACE = "#0b0b0b", "#52514e", "#e4e3df", "#fcfcfb"
 
 
@@ -48,7 +48,7 @@ def main() -> None:
 
     # Left: coverage against compute, one line per family, faint dots per agent.
     families = [("deterministic", "Deterministic stopping", ORANGE),
-                ("task subsampling", "Task subsampling", MUTED),
+                ("task subsampling", "Task subsampling", GREEN),
                 ("tracking", "Randomized (ours)", BLUE)]
     for prefix, label, color in families:
         rows = results[results["method"].str.startswith(prefix)
@@ -78,7 +78,7 @@ def main() -> None:
     order = rows.groupby("method", sort=False)["relative_compute"].median().sort_values().index
     for i, method in enumerate(order):
         values = 100 * rows.loc[rows["method"] == method, "relative_compute"]
-        color = MUTED if method.startswith("task subsampling") else BLUE
+        color = GREEN if method.startswith("task subsampling") else BLUE
         right.scatter(values, [i] * len(values), s=14, color=color, alpha=0.25, linewidths=0)
         right.scatter([values.median()], [i], s=70, color=color, edgecolor=SURFACE, linewidth=1.5,
                       zorder=3)
