@@ -22,7 +22,7 @@ Z = 1.96
 THRESHOLDS = [(0.02, 0.98), (0.05, 0.95), (0.1, 0.9), (0.2, 0.8), (0.3, 0.7)]
 
 # name -> (kind, function of F). Deterministic methods return (label, cost paid);
-# randomized ones return reach probabilities.
+# randomized ones return reach probabilities; task subsampling returns its fraction of tasks.
 METHODS = {"full runs": ("randomized", stopping.reach_full)}
 for lo, hi in THRESHOLDS:
     METHODS[f"deterministic {lo}/{hi}"] = (
@@ -37,6 +37,10 @@ for kappa in [0.5, 1.0, 1.5, 2.0, 3.0]:
 # A lower floor allows weights up to 100, a stress test for the normal interval.
 METHODS["tracking kappa=0.5 floor=0.01"] = (
     "randomized", lambda F: stopping.reach_tracking(F, 0.5, 0.01))
+# Baseline without early stopping: run a uniform random fraction q of the tasks to the end and
+# ignore the rest. Kept last, and it draws no random numbers, so the rows above do not change.
+for q in [0.1, 0.2, 0.5]:
+    METHODS[f"task subsampling q={q}"] = ("subsample", lambda F, q=q: q)
 
 
 def pad_runs(agent_rows: pd.DataFrame):
@@ -85,6 +89,15 @@ def evaluate_agent(F: np.ndarray, cost: np.ndarray, replicates: int, rng,
             label, paid = fn(F, cost)
             stats = interval_stats(label[idx], target)
             mean_cost, variance = paid.mean(), label.var()
+        elif kind == "subsample":
+            # The resampled tasks are exchangeable, so the first m of a replicate are a uniform
+            # subsample of it. The interval is the usual one over those m full runs.
+            q = fn(F)
+            m = max(2, round(q * idx.shape[1]))
+            stats = interval_stats(y[idx[:, :m]], target)
+            # m full runs cost m / n of the batch and have variance Var(Y) / m: the same width
+            # costs exactly what full runs cost, whatever q is.
+            mean_cost, variance = q * full_cost, y.var() / q
         else:
             reach = fn(F)
             stats = interval_stats(sample_estimates(F, reach, idx, rng), target)
@@ -104,21 +117,35 @@ def main() -> None:
     parser.add_argument("--replicates", type=int, default=2000)
     parser.add_argument("--tasks", type=int, help="tasks per replicate (default: all)")
     parser.add_argument("--tag", default="", help="added to the output name, e.g. _lgbm for another predictor")
+    parser.add_argument("--only", help="run only the methods whose name starts with this, and add them to "
+                                       "the existing results file, whose other rows are kept as they are")
     args = parser.parse_args()
 
     predictions = pd.read_pickle(args.data / f"predictions_{args.split}.pkl")
-    rng = np.random.default_rng(0)
+    methods = {name: m for name, m in METHODS.items() if name.startswith(args.only)} if args.only else None
+    if args.only and not methods:
+        raise SystemExit(f"no method starts with {args.only!r}")
+    # A separate random stream for --only, so it never depends on which other methods ran.
+    rng = np.random.default_rng([0, 1] if args.only else 0)
     rows = []
     for agent, agent_rows in predictions.groupby("agent", sort=True):
         F, cost = pad_runs(agent_rows)
-        rows += [{"agent": agent, **r} for r in evaluate_agent(F, cost, args.replicates, rng, args.tasks)]
+        rows += [{"agent": agent, **r} for r in evaluate_agent(F, cost, args.replicates, rng, args.tasks, methods)]
         print(f"done {agent}", flush=True)
 
     results = pd.DataFrame(rows)
     suffix = (f"_n{args.tasks}" if args.tasks else "") + args.tag
     out = Path(__file__).parent / "results" / f"results_{args.split}{suffix}.csv"
     out.parent.mkdir(exist_ok=True)
-    results.to_csv(out, index=False)
+    if args.only:
+        with out.open("a") as f:  # appended as text: the existing rows stay byte for byte
+            kept = pd.read_csv(out)
+            if kept["method"].isin(methods).any():
+                raise SystemExit(f"{out} already has rows for {sorted(methods)}; rerun without --only")
+            results[kept.columns].to_csv(f, index=False, header=False)
+        results = pd.read_csv(out)
+    else:
+        results.to_csv(out, index=False)
 
     summary = results.groupby("method", sort=False).agg(
         coverage=("coverage", "mean"), worst_coverage=("coverage", "min"),

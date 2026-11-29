@@ -16,6 +16,7 @@ python coverage/download_swebench.py     # about 30 minutes, 13 GB streamed, 410
 python coverage/features.py              # about 4 minutes
 python coverage/standin_predictor.py     # --split temporal or --split lofo for the others
 python coverage/experiments.py           # same flag
+python coverage/rank_swaps.py            # same flag
 python coverage/plots.py                 # same flag
 python coverage/optimal_policy.py        # about 1 minute
 python coverage/adaptive.py --floor 0.2 --prior 50   # about 15 minutes
@@ -33,6 +34,7 @@ python coverage/midrun_signal.py         # about 25 minutes
 | `midrun_signal.py` | Controlled check of the index policy with a predictor that is given a signal mid-run |
 | `adaptive.py` | Corrects the predictor during the evaluation from the agent's own results |
 | `plots.py` | The two-panel headline figure |
+| `rank_swaps.py` | How many pairs of close agents each method puts in the wrong order |
 
 ## Data
 
@@ -63,6 +65,8 @@ the target.
   prediction. This is prediction-powered inference with a fixed predictor.
 - **Randomized threshold**: at the deterministic rule's trigger, continue with
   probability 0.2 instead of stopping.
+- **Task subsampling** (a baseline without early stopping): finish a uniform random
+  fraction q of the tasks and ignore the rest; the interval is the usual one over those runs.
 
 Three splits for the predictor: `loao` trains on every other agent, `temporal` trains only
 on agents submitted earlier (31 agents have at least 5 earlier ones), and `lofo` leaves out
@@ -164,6 +168,7 @@ Stand-in predictor, leave-one-agent-out, 37 agents. Full tables are in `results/
 | Deterministic 0.1/0.9 | 36% | 62.0% | 0.0% | 4.8 pts |
 | Deterministic 0.2/0.8 | 14% | 41.3% | 0.0% | 7.9 pts |
 | Randomized, tracking (5 settings) | 14% to 77% | 94.9% to 95.0% | 94.0% | 0.1 pts |
+| Task subsampling, 10% / 20% / 50% of tasks | 10% / 20% / 50% | 94.1% / 94.6% / 94.9% | 91.4% | 0.1 pts |
 
 - **The finding holds with this predictor.** Deterministic stopping keeps its coverage
   only while it saves almost nothing. At 0.05/0.95 the median bias is 0.6 points, 6 of 37
@@ -174,6 +179,13 @@ Stand-in predictor, leave-one-agent-out, 37 agents. Full tables are in `results/
   of full-run compute (63% on the temporal split). It is worse than full runs for 2 of
   37 agents, the two weakest (26% and 9% resolve rate, at 1.5x and 4.8x), because the
   predictor expects about 50% for any new agent.
+
+- **Task subsampling is valid but saves nothing.** Finishing a random fraction of the tasks
+  keeps the interval honest (94.1% to 94.9%; the 10% setting is a little low because its
+  interval rests on 50 runs), but the interval widens exactly as fast as the compute falls:
+  the same width costs 100% of full runs at any fraction. It does not use the predictor, so its
+  rows are the same for both predictors. Randomized stopping is the only method here that is
+  both valid and cheaper than full runs.
 
 ![Headline figure](results/headline_loao.png)
 
@@ -199,10 +211,15 @@ Leave-one-agent-out, 37 agents:
 | Deterministic 0.1/0.9 | 40% | 69.2% | 0.0% | 3.7 pts |
 | Deterministic 0.2/0.8 | 19% | 49.1% | 0.0% | 6.8 pts |
 | Randomized, tracking (5 settings) | 13% to 71% | 94.8% to 95.0% | 93.4% | 0.1 pts |
+| Task subsampling, 10% / 20% / 50% of tasks | 10% / 20% / 50% | 94.1% / 94.6% / 94.9% | 91.4% | 0.1 pts |
 
 - **The finding holds with the better predictor.** Deterministic stopping still loses coverage
   as soon as it saves compute: 9 of 37 agents fall below 90% coverage at 0.05/0.95 and 23 of 37
   at 0.1/0.9.
+- **It still reorders close agents** (`rank_swaps.py --tag _lgbm`). Of the 108 agent pairs
+  within 3 points of each other, deterministic stopping puts 18 in the wrong order at 0.05/0.95
+  (median bias 0.8 points) and 26 at 0.1/0.9, against 8 and 28 with the stand-in. Tracking and
+  task subsampling show 1 or 2, which is noise in the simulated bias of an unbiased method.
 - **The randomized estimators stay at 95%**: mean coverage is 94.8% to 95.0% for every
   randomized method on the leave-one-agent-out split and 94.8% to 95.1% on the temporal split;
   the worst single agent is 93.2% and 93.5%.
