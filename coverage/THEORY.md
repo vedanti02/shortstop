@@ -3,8 +3,8 @@
 Two results: the cost-optimal stopping policy, and why the confidence intervals are
 valid. Theorem 1 and Theorem 2 are proved from standard results under the assumptions
 listed; the finite-sample statement in Section 3 is a heuristic and is labelled as one.
-The proofs have been checked by the authors and against simulation (`tests/`), not by an
-outside reviewer.
+The proofs were revised after one outside review and are checked against simulation in
+`tests/`; they have not been peer reviewed.
 
 The estimator is the randomized-truncation ("Russian roulette") estimator of McLeish (2011,
 "A general method for debiasing a Monte Carlo estimator") and Rhee and Glynn (2015, "Unbiased
