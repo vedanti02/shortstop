@@ -1787,8 +1787,9 @@ levers above are information that arrives early and agent-level calibration.
   with the same model ran the four tool A/B arms live on 100 tasks ("Live result" in
   `tool_ab/README.md`). Every other number comes from replaying logged runs, the rehearsal
   through Rishi's real plug-in included. The live stop runs start only 5 to 8 runs per batch of
-  50 (16 of 100 in the tool A/B run), so they check that the error bars hold; the saving is
-  measured by replaying the live full runs.
+  50 (16 of 100 in the tool A/B run), so they check that the error bars hold. For OpenHands the
+  saving is measured by replaying the live full runs; the tool A/B run's token share (7 to 10%)
+  is measured directly against its full run.
 - **The balanced design's proof needs a second reader.** THEORY_BALANCED.md proves the
   `balanced` interval from standard results and every identity is checked numerically, but
   nobody has yet read it step by step. `runtime.py` defaults to the standard design, whose
