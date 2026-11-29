@@ -546,6 +546,7 @@ at the top of the file.
 | **Data** | |
 | `convert_openhands.py` | Nebius / CoderForge OpenHands runs into the shared step format |
 | `openhands_check.py` | Vedanti's check: logged OpenHands runs through a runtime's models (`--runtime`), on her two batches of 500 tasks |
+| `fetch_models.py` | Both runtimes from Hugging Face into `data/predictor/runtime/`, and the gold patch tables they need, built from their public sources |
 | `openhands_predictor.py` | The OpenHands-trained predictor: her test file, training folds by repository, held-out quality and the variance-profile test, held-out batch simulations |
 | `convert_rebench_lb.py` | SWE-rebench leaderboard runs (36 configurations, 5 runs per task) into the shared format |
 | `step_features.py` | One row per step: Vedanti's counts (identical values), plus *process* features (last test result, steps since the last edit, reproduction scripts, repeated commands, format errors) and *gold* features (has the agent viewed or edited the files the reference patch touches, has it run the tests that must pass) |
@@ -974,6 +975,13 @@ Compute for the reported width, relative to full runs (coverage), 1,000 resample
 - Each step takes 1 to 3 minutes on a laptop. Logs are in `data/predictor/openhands/logs/`,
   with one line per step in `progress.md`.
 
+**Getting the models.** Both runtimes are public on Hugging Face,
+[kjejfksjl/shortstop-predictor](https://huggingface.co/kjejfksjl/shortstop-predictor):
+`python predictor/fetch_models.py` downloads `runtime/all` and `runtime/openhands` into
+`data/predictor/runtime/` and builds the gold patch tables they read from their public sources
+(SWE-bench Verified, and the 148 MB SWE-rebench table for the OpenHands-trained models), then
+loads each once as a check.
+
 **Using it with the OpenHands plug-in:** give the adapter `runtime:
 data/predictor/runtime/openhands` (its `meta.json` lists the gold tables it needs) and give
 `with_shortstop` `predictor_tokens="estimated"`. The training data logs no tokens, so its counts
@@ -993,7 +1001,32 @@ Verified-trained models. Those know each Verified task's solve rate among the 37
 strongest first-guess signal, but read OpenHands steps wrongly; the OpenHands-trained models read
 the steps right but have never seen a Verified repository (the converter drops them). Which is
 cheaper there is not known yet. Its `--mode full` runs record complete runs, which can be replayed
-through both runtimes (as `openhands_check.py` does) before choosing one for `--mode stop`.
+through both runtimes (as `openhands_check.py` does) before choosing one for `--mode stop`:
+
+```bash
+# 1. full runs (the default models are asked at every step but never stop a run), then grading
+python openhands_plugin/swebench/run_modal.py --mode full --slice 0:50 -w 10 --out data/openhands_live/full
+python tool_ab/evaluate.py --preds data/openhands_live/full/preds.json --run-id openhands-full \
+    --out data/openhands_live/full/eval
+# 2. the steps with each runtime's token counts: the SDK's, and characters / 4
+R=data/openhands_live/full; REPORT=$R/eval/openhands-full.json
+python -m shortstop_openhands.convert --runs $R/runs --report $REPORT --agent live-logged --out $R
+python -m shortstop_openhands.convert --runs $R/runs --report $REPORT --agent live-estimated \
+    --tokens estimated --out $R
+# 3. compute and coverage of early stopping on those runs, with each runtime (--batch: the number of
+#    runs the conversion kept, which it prints; runs that hit an infrastructure error are left out)
+python -I predictor/openhands_check.py --runs $R/live-logged.jsonl --batch 50 --batches 1 \
+    --gold data/meta/swebench_verified.parquet --name live_verified_all
+python -I predictor/openhands_check.py --runs $R/live-estimated.jsonl --batch 50 --batches 1 \
+    --gold data/meta/swebench_verified.parquet --runtime data/predictor/runtime/openhands \
+    --kappas predictor/results/openhands_cost_aware.csv --name live_verified_openhands
+# 4. stopping runs with the cheaper one, e.g. the OpenHands-trained models:
+python openhands_plugin/swebench/run_modal.py --mode stop --slice 50:100 -w 10 --out data/openhands_live/stop \
+    --runtime data/predictor/runtime/openhands --predictor-tokens estimated
+```
+
+`run_modal.py --runtime` puts the chosen model folder and every gold table its `meta.json` lists
+into the sandbox image, and stops before any sandbox starts if one is missing.
 
 ## How we got here
 

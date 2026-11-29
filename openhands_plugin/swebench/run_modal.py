@@ -4,6 +4,8 @@
         --out data/openhands_live/full
     python openhands_plugin/swebench/run_modal.py --mode stop --slice 0:20 -w 10 \
         --calibrate-from data/openhands_live/full/outcomes.json --out data/openhands_live/stop
+    # the OpenHands-trained models instead of the Verified-trained ones (predictor/fetch_models.py):
+    ...  --runtime data/predictor/runtime/openhands --predictor-tokens estimated
 
 Each task gets a sandbox built from its prebuilt SWE-bench image plus Python 3.12, the pinned
 OpenHands SDK, this repository's code and the runtime models. run_task.py runs the agent inside
@@ -47,7 +49,20 @@ def read_tasks(path: Path, spec: str) -> list[str]:
     return tasks[slice(*[int(x) if x else None for x in spec.split(":")])] if spec else tasks
 
 
-def task_image(instance_id: str, calibration: Path | None):
+def runtime_files(runtime: str) -> list[str]:
+    """The model folder and the gold patch tables its meta.json lists (paths from the repo root):
+    what the sandbox needs to load those models. predictor/fetch_models.py makes them."""
+    meta_path = REPO / runtime / "meta.json"
+    if not meta_path.exists():
+        raise SystemExit(f"{meta_path} is missing: run python predictor/fetch_models.py")
+    tables = json.loads(meta_path.read_text()).get("gold_meta", [GOLD_TABLE])
+    missing = [t for t in tables if not (REPO / t).exists()]
+    if missing:
+        raise SystemExit(f"gold tables missing: {', '.join(missing)}: run python predictor/fetch_models.py")
+    return [runtime, *tables]
+
+
+def task_image(instance_id: str, calibration: Path | None, runtime: str = RUNTIME):
     """The task's SWE-bench image with Python 3.12, OpenHands, this repository and the models."""
     import modal
 
@@ -65,10 +80,12 @@ def task_image(instance_id: str, calibration: Path | None):
         .add_local_dir(REPO / "predictor", f"{REMOTE}/predictor", copy=True, ignore=IGNORE)
         .add_local_dir(REPO / "coverage", f"{REMOTE}/coverage", copy=True, ignore=IGNORE)  # stopping.py
         .add_local_dir(REPO / "openhands_plugin", f"{REMOTE}/openhands_plugin", copy=True, ignore=IGNORE)
-        .add_local_dir(REPO / RUNTIME, f"{REMOTE}/{RUNTIME}", copy=True)
-        .add_local_file(REPO / GOLD_TABLE, f"{REMOTE}/{GOLD_TABLE}", copy=True)
         .add_local_file(REPO / TASKS, f"{REMOTE}/{TASKS}", copy=True)
     )
+    folder, *tables = runtime_files(runtime)
+    image = image.add_local_dir(REPO / folder, f"{REMOTE}/{folder}", copy=True)
+    for table in tables:
+        image = image.add_local_file(REPO / table, f"{REMOTE}/{table}", copy=True)
     if calibration is not None:
         image = image.add_local_file(calibration, f"{REMOTE}/calibration.json", copy=True)
     return image
@@ -80,7 +97,7 @@ def run_task(instance: dict, args, secret) -> dict:
 
     task = instance["instance_id"]
     app = modal.App.lookup("shortstop-openhands", create_if_missing=True)
-    sandbox = modal.Sandbox.create(image=task_image(task, args.calibrate_from), app=app, secrets=[secret],
+    sandbox = modal.Sandbox.create(image=task_image(task, args.calibrate_from, args.runtime), app=app, secrets=[secret],
                                    timeout=SANDBOX_TIMEOUT_SECONDS, cpu=2, memory=4096)
     try:
         def sh(command: str, stdin: str | None = None) -> tuple[str, int]:
@@ -95,7 +112,8 @@ def run_task(instance: dict, args, secret) -> dict:
         command = [PYTHON, f"{REMOTE}/openhands_plugin/swebench/run_task.py", "--task", task,
                    "--problem-file", "/tmp/ss/problem.txt", "--mode", args.mode, "--seed", str(args.seed),
                    "--tasks-file", TASKS, "--slice", args.slice, "--out", "/tmp/ss/out",
-                   "--max-iterations", str(args.max_iterations)]
+                   "--max-iterations", str(args.max_iterations), "--runtime", args.runtime,
+                   "--predictor-tokens", args.predictor_tokens]
         if args.calibrate_from is not None:
             command += ["--calibrate-from", f"{REMOTE}/calibration.json"]
         # conda's testbed environment, so the agent's shell runs the repository's own Python
@@ -124,7 +142,12 @@ def main() -> None:
     parser.add_argument("--calibrate-from", type=Path, default=None, help="{task_id: 0 or 1} from full runs")
     parser.add_argument("--max-iterations", type=int, default=100)
     parser.add_argument("-w", "--workers", type=int, default=5)
+    parser.add_argument("--runtime", default=RUNTIME,
+                        help="the predictor's models: data/predictor/runtime/openhands for the OpenHands-trained ones")
+    parser.add_argument("--predictor-tokens", choices=["logged", "estimated"], default="logged",
+                        help="token counts the predictor sees; 'estimated' (characters / 4) for the OpenHands-trained models")
     args = parser.parse_args()
+    runtime_files(args.runtime)  # fail before any sandbox starts if the models or gold tables are missing
     args.out = args.out.resolve()
     (args.out / "runs").mkdir(parents=True, exist_ok=True)
 

@@ -122,6 +122,11 @@ python -m shortstop_openhands.convert --runs runs/ --report eval_report.json \
     --agent openhands-baseline --out data/openhands_live
 ```
 
+The saved file also has `steps_estimated`: the same steps with token counts of characters / 4,
+which is what a predictor given `predictor_tokens="estimated"` sees. `--tokens estimated`
+converts those instead, for a replay through the OpenHands-trained models (runs saved before
+this field existed are refused rather than silently converted with the wrong counts).
+
 This writes `<agent>.jsonl` (one line per step, loadable with
 `shortstop.load_trajectories`), `<agent>.stops.json` (each run's record plus its exit status)
 and `<agent>.errors.json`, with the conventions of `tool_ab/convert.py`:

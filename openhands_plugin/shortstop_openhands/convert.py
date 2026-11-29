@@ -46,10 +46,15 @@ def load_report(report_path: Path) -> tuple[set[str], set[str] | None]:
     return {task for task in scored if data[task]["resolved"]}, scored
 
 
-def convert_run(run: dict, resolved: set[str], agent: str,
-                scored: set[str] | None = None) -> tuple[list[dict], dict | None, str | None]:
-    """One saved run to (step records, stop record, reason it is left out or None)."""
+def convert_run(run: dict, resolved: set[str], agent: str, scored: set[str] | None = None,
+                tokens: str = "logged") -> tuple[list[dict], dict | None, str | None]:
+    """One saved run to (step records, stop record, reason it is left out or None). tokens:
+    "logged" (the SDK's counts) or "estimated" (characters / 4, for a replay through the
+    OpenHands-trained models; needs runs saved with "steps_estimated")."""
     task_id = run["instance_id"]
+    key = {"logged": "steps", "estimated": "steps_estimated"}[tokens]
+    if key not in run and "steps" in run:
+        raise ValueError(f"{task_id}: saved without {key!r}; save it with the current plug-in")
     record = run.get("shortstop") or {}
     exit_status = run.get("exit_status")
     if is_infra_error(exit_status):
@@ -60,20 +65,20 @@ def convert_run(run: dict, resolved: set[str], agent: str,
         return [], None, NOT_SCORED
     else:
         outcome = int(task_id in resolved)
-    steps = run.get("steps") or [EMPTY_STEP]  # keep runs that ended before their first step
+    steps = run.get(key) or [EMPTY_STEP]  # keep runs that ended before their first step
     records = to_records(steps, task_id=task_id, agent=agent, outcome=outcome)
     return records, {**record, "exit_status": exit_status}, None
 
 
-def convert_runs(runs_dir: Path, resolved: set[str], agent: str,
-                 scored: set[str] | None = None) -> tuple[list[dict], dict, dict]:
+def convert_runs(runs_dir: Path, resolved: set[str], agent: str, scored: set[str] | None = None,
+                 tokens: str = "logged") -> tuple[list[dict], dict, dict]:
     """Returns (step records, stop records by task, left-out tasks with the reason)."""
     records: list[dict] = []
     stops: dict[str, dict] = {}
     errors: dict[str, str] = {}
     for path in sorted(Path(runs_dir).glob("*.shortstop.json")):
         run = json.loads(path.read_text())
-        rows, stop, error = convert_run(run, resolved, agent, scored)
+        rows, stop, error = convert_run(run, resolved, agent, scored, tokens)
         if error is not None:
             errors[run["instance_id"]] = error
             continue
@@ -100,10 +105,13 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--agent", default="openhands", help="Value of the `agent` field")
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--tokens", choices=["logged", "estimated"], default="logged",
+                        help="token counts to write: the SDK's, or characters / 4 for a replay through "
+                             "the OpenHands-trained models")
     args = parser.parse_args(argv)
 
     resolved, scored = load_report(args.report)
-    records, stops, errors = convert_runs(args.runs, resolved, args.agent, scored)
+    records, stops, errors = convert_runs(args.runs, resolved, args.agent, scored, args.tokens)
     path = write_runs(records, stops, args.out, args.agent, errors)
     n_resolved = len({r["task_id"] for r in records if r["outcome"] == 1})
     print(f"{args.agent}: {len(stops)} runs, {n_resolved} resolved, {len(records)} steps -> {path}")

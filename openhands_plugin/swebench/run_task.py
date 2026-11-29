@@ -42,7 +42,7 @@ the finish tool.
 DIFF = ("cd {repo} && git add -A . >/dev/null 2>&1 && git diff --cached --no-color HEAD")
 
 
-def main() -> None:
+def parse_args(argv=None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--task", required=True)
     parser.add_argument("--problem-file", type=Path, required=True)
@@ -56,10 +56,18 @@ def main() -> None:
     parser.add_argument("--model", default="hosted_vllm/qwen3-coder")
     parser.add_argument("--max-iterations", type=int, default=100)
     parser.add_argument("--agent-name", default="openhands-qwen")
-    args = parser.parse_args()
+    parser.add_argument("--runtime", default="data/predictor/runtime/all",
+                        help="the predictor's models: data/predictor/runtime/openhands for the OpenHands-trained ones")
+    parser.add_argument("--predictor-tokens", choices=["logged", "estimated"], default="logged",
+                        help="token counts the predictor sees; 'estimated' (characters / 4) for the OpenHands-trained models")
+    return parser.parse_args(argv)
+
+
+def main() -> None:
+    args = parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
 
-    settings = {"runtime": "data/predictor/runtime/all", "tasks_file": args.tasks_file, "slice": args.slice,
+    settings = {"runtime": args.runtime, "tasks_file": args.tasks_file, "slice": args.slice,
                 "arm": args.mode, "log": str(args.out / f"{args.task}.decisions.jsonl")}
     if args.calibrate_from:
         settings["calibrate_from"] = args.calibrate_from
@@ -73,7 +81,8 @@ def main() -> None:
     for name in ("HOSTED_VLLM_API_BASE", "HOSTED_VLLM_API_KEY"):
         del os.environ[name]  # the agent's shell must not see the model server's key
     agent = Agent(llm=llm, tools=[Tool(name=TerminalTool.name), Tool(name=FileEditorTool.name)])
-    agent = with_shortstop(agent, instance_id=args.task, seed=args.seed, agent_name=args.agent_name, **stopping)
+    agent = with_shortstop(agent, instance_id=args.task, seed=args.seed, agent_name=args.agent_name,
+                           predictor_tokens=args.predictor_tokens, **stopping)
     conversation = Conversation(agent=agent, workspace=args.repo, visualizer=None,
                                 max_iteration_per_run=args.max_iterations)
     conversation.send_message(PROMPT.format(repo=args.repo, problem=args.problem_file.read_text()))

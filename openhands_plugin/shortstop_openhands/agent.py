@@ -218,17 +218,23 @@ def exit_status(conversation) -> str:
 def save_run(conversation, out_dir: str | Path) -> Path:
     """Write <out_dir>/<instance_id>.shortstop.json: the steps, the record and the exit status.
 
-    Call it after conversation.run() returns or raises. convert.py reads these files.
+    Call it after conversation.run() returns or raises. convert.py reads these files. "steps"
+    carry the SDK's logged token counts; "steps_estimated" are the same steps with characters /
+    4, what a predictor given predictor_tokens="estimated" sees, so a replay through the
+    OpenHands-trained models can use them (convert.py --tokens estimated).
     """
-    controller = _agent_of(conversation)._run_state().controller
+    run = _agent_of(conversation)._run_state()
+    controller = run.controller
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / f"{controller.instance_id.replace('/', '_')}.shortstop.json"
+    steps = run_steps(conversation)  # reads the latest events first
     path.write_text(json.dumps({
         "instance_id": controller.instance_id,
         "exit_status": exit_status(conversation),
         "sdk_version": _installed,
         "shortstop": shortstop_record(conversation),
-        "steps": run_steps(conversation),
+        "steps": steps,
+        "steps_estimated": run.tracker.steps(()),
     }, indent=1))
     return path
