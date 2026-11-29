@@ -1,0 +1,98 @@
+{
+    "arms": {
+        "baseline": {
+            "tasks": 100,
+            "score": 0.3471438370440355,
+            "half_width": 0.15294022346773947,
+            "interval": [
+                0.19420361357629604,
+                0.500084060511775
+            ],
+            "started": 16,
+            "stopped_early": 89,
+            "tokens": 6587194,
+            "true_rate": 0.39,
+            "covered": true,
+            "full_run_tokens": 69922368,
+            "tokens_share": 0.09420724996041324
+        },
+        "descriptions": {
+            "tasks": 100,
+            "score": 0.21758606613855455,
+            "half_width": 0.17968766362531352,
+            "interval": [
+                0.03789840251324103,
+                0.3972737297638681
+            ],
+            "started": 16,
+            "stopped_early": 88,
+            "tokens": 6256356,
+            "true_rate": 0.26,
+            "covered": true,
+            "full_run_tokens": 88436002,
+            "tokens_share": 0.07074444636246673
+        },
+        "search": {
+            "tasks": 100,
+            "score": 0.4035030419886342,
+            "half_width": 0.182710968687063,
+            "interval": [
+                0.2207920733015712,
+                0.5862140106756972
+            ],
+            "started": 16,
+            "stopped_early": 89,
+            "tokens": 5126573,
+            "true_rate": 0.3434343434343434,
+            "covered": true,
+            "full_run_tokens": 75293129,
+            "tokens_share": 0.06808819168612318
+        },
+        "compressed": {
+            "tasks": 100,
+            "score": 0.32677019088497955,
+            "half_width": 0.1566285562880734,
+            "interval": [
+                0.17014163459690615,
+                0.483398747173053
+            ],
+            "started": 16,
+            "stopped_early": 88,
+            "tokens": 6283782,
+            "true_rate": 0.32,
+            "covered": true,
+            "full_run_tokens": 65603483,
+            "tokens_share": 0.09578427413678631
+        }
+    },
+    "paired": {
+        "descriptions": {
+            "tasks": 100,
+            "difference": -0.12955777090548096,
+            "half_width": 0.16771094358707012,
+            "verdict": "no detectable difference",
+            "true_difference": -0.13
+        },
+        "search": {
+            "tasks": 100,
+            "difference": 0.05635920494459865,
+            "half_width": 0.14703823435714028,
+            "verdict": "no detectable difference",
+            "true_difference": -0.050505050505050504
+        },
+        "compressed": {
+            "tasks": 100,
+            "difference": -0.020373646159055982,
+            "half_width": 0.029821387103757015,
+            "verdict": "no detectable difference",
+            "true_difference": -0.07
+        }
+    },
+    "alerts": [
+        {
+            "level": "info",
+            "check": "records",
+            "message": "every stop record passes the checks"
+        }
+    ]
+}
