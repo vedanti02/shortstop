@@ -1,0 +1,99 @@
+"""Run one SWE-bench task with OpenHands and the shortstop plug-in, inside the task's sandbox.
+
+Started by run_modal.py; not meant to be run by hand. The agent loop runs in this process (the
+plug-in needs that), with the SDK's terminal and file editor tools working on /testbed.
+
+    --mode full    never stop; the learned predictor is still asked before every step, so the
+                   record holds its prediction at each step of a full run
+    --mode stop    the learned stopping rule (predictor/plugin_adapter.py, standard design)
+
+Writes <out>/<task>.shortstop.json (save_run), <out>/<task>.patch (the repository diff, empty
+for a stopped run) and <out>/<task>.decisions.jsonl (the adapter's log).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import traceback
+from pathlib import Path
+
+os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+os.environ.setdefault("OPENHANDS_SUPPRESS_BANNER", "1")
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT / "src"), str(ROOT / "openhands_plugin"), str(ROOT / "predictor")]
+
+from openhands.sdk import LLM, Agent, Conversation, Tool
+from openhands.tools.file_editor import FileEditorTool
+from openhands.tools.terminal import TerminalTool
+from shortstop_openhands import exit_status, save_run, shortstop_record, with_shortstop
+
+PROMPT = """You are working in the git repository at {repo}. Fix the issue described below by
+editing the repository's source files. Do not edit or add tests. Use the terminal to look
+around and to run code, and the file editor to make changes. When the fix is in place, call
+the finish tool.
+
+<issue>
+{problem}
+</issue>"""
+DIFF = ("cd {repo} && git add -A . >/dev/null 2>&1 && git diff --cached --no-color HEAD")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--task", required=True)
+    parser.add_argument("--problem-file", type=Path, required=True)
+    parser.add_argument("--mode", choices=["full", "stop"], required=True)
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--tasks-file", required=True)
+    parser.add_argument("--slice", default="")
+    parser.add_argument("--calibrate-from", default=None)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--repo", default="/testbed")
+    parser.add_argument("--model", default="hosted_vllm/qwen3-coder")
+    parser.add_argument("--max-iterations", type=int, default=100)
+    parser.add_argument("--agent-name", default="openhands-qwen")
+    args = parser.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
+
+    settings = {"runtime": "data/predictor/runtime/all", "tasks_file": args.tasks_file, "slice": args.slice,
+                "arm": args.mode, "log": str(args.out / f"{args.task}.decisions.jsonl")}
+    if args.calibrate_from:
+        settings["calibrate_from"] = args.calibrate_from
+    stopping = {"predictor": "plugin_adapter.predictor", "predictor_kwargs": settings}
+    if args.mode == "stop":
+        stopping |= {"stop_policy": "plugin_adapter.policy", "stop_policy_kwargs": settings}
+
+    llm = LLM(model=args.model, base_url=os.environ["HOSTED_VLLM_API_BASE"],
+              api_key=os.environ["HOSTED_VLLM_API_KEY"], usage_id="agent", temperature=0.7,
+              num_retries=4, timeout=900)
+    for name in ("HOSTED_VLLM_API_BASE", "HOSTED_VLLM_API_KEY"):
+        del os.environ[name]  # the agent's shell must not see the model server's key
+    agent = Agent(llm=llm, tools=[Tool(name=TerminalTool.name), Tool(name=FileEditorTool.name)])
+    agent = with_shortstop(agent, instance_id=args.task, seed=args.seed, agent_name=args.agent_name, **stopping)
+    conversation = Conversation(agent=agent, workspace=args.repo, visualizer=None,
+                                max_iteration_per_run=args.max_iterations)
+    conversation.send_message(PROMPT.format(repo=args.repo, problem=args.problem_file.read_text()))
+    error = None
+    try:
+        conversation.run()
+    except Exception:  # noqa: BLE001 -- how the run ended is saved either way
+        error = traceback.format_exc()[-2000:]
+    save_run(conversation, args.out)
+    record = shortstop_record(conversation)
+    patch = ""
+    if not record["stopped_early"]:
+        patch = subprocess.run(["bash", "-c", DIFF.format(repo=args.repo)], capture_output=True, text=True,
+                               check=False).stdout
+    (args.out / f"{args.task}.patch").write_text(patch)
+    print("SHORTSTOP_RESULT " + json.dumps({
+        "task": args.task, "exit_status": exit_status(conversation), "steps": record["steps_run"],
+        "stopped_early": record["stopped_early"], "patch_chars": len(patch), "error": error}), flush=True)
+    os._exit(0)  # the SDK's terminal threads can keep the interpreter alive
+
+
+if __name__ == "__main__":
+    main()
