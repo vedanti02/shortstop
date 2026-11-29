@@ -2,8 +2,9 @@
 
 Theory note for the `balanced` design of `predictor/runtime.py` (Deepika). It builds on
 `coverage/THEORY.md` (Assumption A, Lemmas 1 and 2, Theorem 2a). The proofs use only standard
-results and are checked numerically (Section 6), but still need a second reader who checks
-each step.
+results and are checked numerically (Section 6). A second reader re-derived each step and
+checked the identities by an independent exact enumeration (Section 6); the statements below
+include the assumptions and edge cases that review asked to have spelled out.
 
 **In plain words.** Balanced stopping deals the lottery numbers of each group of 50 tasks like
 cards, so luck shared by the group cancels. Each run stays fair, so the score was already
@@ -37,19 +38,37 @@ Run lengths are bounded by some $T_{\max}$.
    stratum also takes the remainder, so it has $N$ to $2N - 1$ tasks.
 2. **One chance to start per stratum.** In stratum $g$, let
    $m_g = \operatorname{round}\big(\sum_{j \in g} \pi_1(h_{j,0})\big)$, kept between
-   $\max(2, \lceil N p_{\min} \rceil)$ and $N$. **Every run in the stratum gets the same step-1
-   reach probability $p_g = m_g / N$.** Later reach probabilities are the policy's, capped at
+   $\max(2, \lceil N_g\, p_{\min} \rceil)$ and $N_g$, where $N_g$ is the stratum's actual size
+   ($N$, or $N$ to $2N - 1$ for the last one). **Every run in the stratum gets the same step-1
+   reach probability $p_g = m_g / N_g$.** Later reach probabilities are the policy's, capped at
    $p_g$, so they stay non-increasing.
-3. **Dealing.** Draw the lottery numbers $U_j = (\sigma(j) + V_j)/N$ for a uniformly random
-   permutation $\sigma$ of $\{0, \dots, N-1\}$ and independent $V_j \sim U(0,1)$, independently
+3. **Dealing.** Draw the lottery numbers $U_j = (\sigma(j) + V_j)/N_g$ for a uniformly random
+   permutation $\sigma$ of $\{0, \dots, N_g-1\}$ and independent $V_j \sim U(0,1)$, independently
    across strata. A run reaches step $k$ iff $U_j < P_{j,k}$.
 
-The strata and the $p_g$ use only information from before any run starts, so they are fixed
-before any draw. Each $U_j$ is uniform and independent of run $j$, so Assumption A holds for
-every run. The policy may use other tasks' pre-run information, which is fixed before any draw.
+Where the results below fix one stratum, $N$ stands for that stratum's own size $N_g$.
+
+**Design assumptions.** The results need these two, and the code satisfies both:
+
+- **The draws are independent of all runs jointly.** The strata and the $p_g$ use only
+  information from before any run starts, so they are fixed before any draw. Each stratum's whole
+  vector $(\sigma, V)$ is drawn independently of every run of the batch (not only of the run it
+  belongs to) and of the other strata's draws.
+- **A run's reach probabilities depend only on its own history and on pre-batch information.**
+  $P_{j,k}$ may use run $j$'s steps so far and anything fixed before the batch (other tasks'
+  step-0 predictions, a calibration from earlier runs), never another run's in-batch steps or
+  outcome. Given the runs, every $P_{j,k}$ is then a constant.
+
+In particular each $U_j$ is uniform and independent of run $j$, so Assumption A holds for
+every run.
 
 **Exactly $m_g$ runs start in stratum $g$**: those in slots $0, \dots, m_g - 1$, because
-$U_j < p_g$ iff $\sigma(j) < m_g$.
+$U_j < p_g$ iff $\sigma(j) < m_g$. Since $2 \le m_g \le N_g$, no stratum has fewer than two
+started runs, and $m_g = N_g$ (every run starts) is allowed.
+
+**Complete batches.** The error bar is computed from the planned strata, so every planned task
+must have a run (stopped or finished) before the result is read; `runtime.py` refuses a balanced
+result otherwise. Rounding in $m_g$ is to the nearest integer, halves to even (`numpy.rint`).
 
 Code: `balanced.equal_chance_uniforms`, and `BalancedPlan` in `runtime.py`.
 
@@ -71,10 +90,12 @@ It uses only the steps the run took (if the run finished, $f_s = Y$). Code:
 
 **Score:** $\hat\theta = \frac1n \sum_j \hat Y_j$. **Error bar:** $\hat\theta \pm t \sqrt{\hat V}$, with
 
-$$\hat V = \frac{\hat\theta (1 - \hat\theta)}{n} + \frac{1}{n^2} \sum_g \hat V_g, \qquad
+$$\hat V = \frac{\tilde\theta (1 - \tilde\theta)}{n} + \frac{1}{n^2} \sum_g \hat V_g, \qquad
 \hat V_g = (1 - f_g)\, m_g\, s_g^2 + \gamma_g \sum_{j \in S_g} \hat\omega_j.$$
 
 Here:
+- $\tilde\theta = \min(1, \max(0, \hat\theta))$: the score clipped to $[0, 1]$, so the first piece
+  is never negative ($\hat\theta$ itself can fall slightly outside $[0, 1]$);
 - $S_g$ is the set of started runs ($|S_g| = m_g$), and $s_g^2$ the sample variance of their
   corrections $c_j$;
 - $f_g = m_g / N_g$, and $\gamma_g = f_g + \frac{m_g - f_g}{(m_g - 1)(N_g - 1)}$;
@@ -153,32 +174,46 @@ $$E[\hat V_g] - \operatorname{Var}(\hat C) = \underbrace{\frac{m - f}{(m-1) N (N
    the slot means is part of $\omega_j$). So $A \ge -\frac{m (m-f)}{(m-1)N(N-1)} \sum_j \omega_j$, and
    $f(\gamma - f) \sum_j \omega_j$ cancels this exactly, because $m / (f N) = 1$. $\square$
 
-**Theorem B4 (coverage).** Let the number of strata grow, with $N$ fixed.
+**Theorem B4 (coverage).** Let the number of strata grow, with $N$ fixed, under the design
+assumptions of Section 1.
 
 - (a) *Fixed benchmark.* Suppose $\frac1n \sum_g \operatorname{Var}(\hat C_g \mid \text{runs})$ stays
   bounded away from 0. Then $P(\bar Y_n \in \hat\theta \pm t\sqrt{\hat V}) \ge 0.95 - o(1)$: the
   interval contains the benchmark's full-run score.
-- (b) *Population* (tasks drawn independently, as in Theorem 2a). Suppose moreover that
-  $\frac1n \sum_g \operatorname{Var}(\hat C_g \mid \text{runs})$ converges in probability. Then the
-  interval contains $\theta = E[Y]$ with probability at least $0.95 - o(1)$.
+- (b) *Population* (tasks drawn independently, as in Theorem 2a, with outcomes in $[0, 1]$ and
+  $\operatorname{Var} Y > 0$). Suppose that
+  $\frac1n \sum_g \operatorname{Var}(\hat C_g \mid \text{runs})$ converges in probability to a
+  deterministic constant $\sigma_L^2 \ge 0$. Then the interval contains $\theta = E[Y]$ with
+  probability at least $0.95 - o(1)$. ($\sigma_L^2 = 0$ is allowed: the stopping noise is then
+  negligible next to the task-sampling noise.)
 
 *Proof of (a).*
 - Given the runs, the strata are independent, and each $\hat C_g - C_g$ is bounded by
-  $2N (1/p_{\min} + 1)$ (Lemma 1). The Lindeberg–Feller CLT gives
+  $(2N - 1)(1/p_{\min} + 1)$ (Lemma 1; a stratum has at most $2N - 1$ runs). The Lindeberg–Feller CLT gives
   $(\hat\theta - \bar Y_n) / \sqrt{\operatorname{Var}(\hat\theta \mid \text{runs})} \to N(0, 1)$, given the runs.
 - Each $\hat V_g$ is bounded (in terms of $N$, $p_{\min}$ and $T_{\max}$) and independent across
   strata. By Chebyshev, $n \cdot \frac{1}{n^2}\sum_g (\hat V_g - E[\hat V_g \mid \text{runs}]) \to 0$.
 - By Proposition B3, $\frac{1}{n^2} \sum_g E[\hat V_g \mid \text{runs}] \ge \operatorname{Var}(\hat\theta \mid \text{runs})$.
-- The first piece of $\hat V$ is nonnegative, and $t \to 1.96$.
+- The first piece of $\hat V$ is nonnegative (it uses the clipped $\tilde\theta$), and
+  $t \ge 1.96$ with $t \to 1.96$. A variance estimate that is asymptotically at least the true
+  variance, with a quantile of at least 1.96, gives coverage of at least $0.95 - o(1)$.
 
 *Proof of (b).*
 - Split $\hat\theta - \theta = (\bar Y_n - \theta) + (\hat\theta - \bar Y_n)$. By the CLT, the first
   term is asymptotically $N(0, \operatorname{Var} Y / n)$.
 - Given the runs, the second term is asymptotically $N(0, \sigma_L^2 / n)$, with $\sigma_L^2$ the
-  assumed limit. Conditioning on the runs (characteristic functions and dominated convergence),
-  the sum is asymptotically $N(0, (\operatorname{Var} Y + \sigma_L^2)/n)$.
-- Because $Y$ is 0 or 1, $\hat\theta(1 - \hat\theta) \to \theta(1-\theta) = \operatorname{Var} Y$.
-  By (a), the second piece of $n\hat V$ is at least $\sigma_L^2 - o_P(1)$. $\square$
+  assumed limit. If $\sigma_L^2 > 0$ this is (a)'s CLT, which holds in probability over the runs:
+  along any subsequence there is a further subsequence on which the conditional variance converges
+  almost surely, and the conditional CLT holds on it. If $\sigma_L^2 = 0$ the term is
+  $o_P(n^{-1/2})$ by Chebyshev. Because $\sigma_L^2$ is a constant, the conditional characteristic
+  function of the second term converges to one that does not depend on the runs, and dominated
+  convergence gives that the sum is asymptotically $N(0, (\operatorname{Var} Y + \sigma_L^2)/n)$,
+  whose variance is positive.
+- For $Y \in [0, 1]$, $\tilde\theta(1 - \tilde\theta) \to \theta(1-\theta) \ge \operatorname{Var} Y$,
+  with equality when $Y$ is 0 or 1 (a benchmark outcome; the runtime also accepts fractional
+  outcomes, for which the interval is only more conservative).
+  By the Chebyshev and Proposition B3 steps of (a), which need no positivity condition, the second
+  piece of $n\hat V$ is at least $\sigma_L^2 - o_P(1)$. $\square$
 
 ## 4. Remarks
 
@@ -207,14 +242,16 @@ $$E[\hat V_g] - \operatorname{Var}(\hat C) = \underbrace{\frac{m - f}{(m-1) N (N
 
 ## 5. What this does not cover
 
-- **Finite samples.** Theorem B4 is asymptotic, like Theorem 2a. Coverage at 500 tasks is checked
-  by simulation (Section 6).
+- **Finite samples.** Theorem B4 is asymptotic in the number of strata, and 500 tasks give only
+  10. Coverage at 500 tasks is checked by simulation (Section 6), where the worst agent is at
+  93.6%, below the nominal 95%.
 - **In-batch correction.** The predictor and the policy must be fixed before the batch.
   Calibration from earlier runs is fine; `coverage/adaptive.py`'s in-batch correction is not covered.
 - **Tool A/B differences under balanced stopping.** The analysis should carry over with each run's
   correction replaced by the difference of the two arms' corrections, but this is not done.
 - **Assumption A in live runs**, as in `coverage/THEORY.md`: the agent must not see the lottery.
-- **Batches.** The design needs at least 2 tasks, and the task list before the first run starts.
+- **Batches.** The design needs at least 2 tasks, the task list before the first run starts, and
+  a run for every planned task before the result is read (Section 1).
 
 ## 6. Checks
 
@@ -228,6 +265,13 @@ $$E[\hat V_g] - \operatorname{Var}(\hat C) = \underbrace{\frac{m - f}{(m-1) N (N
   - the $N/(N-1)$ bound.
 - **Production code.** `test_proven_variance_matches_its_expectation` checks
   `proven_variance` against Proposition B3's exact value.
+
+**Second reader's check** (independent of the repo's code and tests): 1,320 random strata of 2
+to 6 runs, every $m$ from 2 to $N$, 1 to 3 steps, reach probabilities with ties and values exactly
+on slot boundaries, binary and real-valued $Y$. Lemmas B1 and B2, the variance formula and the
+bias of Proposition B3 (for $\gamma = f$, the earlier formula and the safe $\gamma$) all agree
+with the enumeration to $2 \times 10^{-13}$, and $E[\hat V_g] - \operatorname{Var}(\hat C)$ with the
+safe $\gamma$ is never negative. Theorem B4 was checked by derivation only.
 
 **Real runs** (`predictor/balanced_check.py` → `results/balanced_check.csv`):
 - **Setup.** 37 Verified agents, the 500 tasks fixed, equal-chance strata of 50, 20,000 draws of
@@ -255,6 +299,11 @@ replicates, geometric means over agents; `results/balanced.csv` and `results/bal
 | **`balanced` (Theorem B4)** | **45.4%** | **95.2% / 93.6%** | **49.8%** | **95.3% / 93.8%** |
 | Equal chances, $\gamma = f$ | 45.1% | 95.1% / 93.6% | 49.6% | 95.3% / 93.7% |
 
+- **The simulated later-step policy differs slightly from the runtime's.** `balanced.py` caps
+  the policy's running minimum, which includes the run's own step-1 target, at $p_g$; `runtime.py`
+  starts the running minimum at $p_g$, so a run whose own step-1 target was below $p_g$ can keep
+  $P_2$ as high as $p_g$. Both are policies the theorem covers, but the compute and coverage
+  numbers here are for the simulated one.
 - **Against the tracking baseline** (51.3% and 57.0%), `balanced` needs 12% and 13% less compute
   (per-agent geometric-mean ratios 0.884 and 0.874). The earlier formula claimed 16% (0.842 and
   0.843).
