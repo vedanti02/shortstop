@@ -7,7 +7,7 @@ Early-stopped agent evaluations give wrong confidence intervals. This project st
 ## Setup
 
 ```bash
-git clone <repo-url> && cd shortstop
+git clone https://github.com/vedanti02/shortstop.git && cd shortstop
 python3 -m venv .venv && source .venv/bin/activate
 pip install -U pip
 pip install -e ".[dev]"

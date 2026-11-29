@@ -270,7 +270,7 @@ about $44 for the full run. Full report: `results/stop_run_report.md` (and `.jso
   was stopped before step 1 here, so all 100 tasks count in every arm. Run data (trajectories,
   stop records, decision logs) stays out of git, in `data/tool_ab/remote/stop-100/`.
 
-## Notes for the team
+## Implementation notes
 
 - **Sandbox commands run in bash with conda `testbed` active.** mini-swe-agent's `swerex_modal`
   environment runs commands under `/bin/sh` and replaces the sandbox's environment, so `BASH_ENV` is
