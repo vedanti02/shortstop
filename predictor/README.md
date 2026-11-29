@@ -1020,13 +1020,43 @@ python -I predictor/openhands_check.py --runs $R/live-logged.jsonl --batch 50 --
 python -I predictor/openhands_check.py --runs $R/live-estimated.jsonl --batch 50 --batches 1 \
     --gold data/meta/swebench_verified.parquet --runtime data/predictor/runtime/openhands \
     --kappas predictor/results/openhands_cost_aware.csv --name live_verified_openhands
-# 4. stopping runs with the cheaper one, e.g. the OpenHands-trained models:
+# 4. stopping runs with the chosen models (see "Choosing the models" below), e.g. the OpenHands-trained ones:
 python openhands_plugin/swebench/run_modal.py --mode stop --slice 50:100 -w 10 --out data/openhands_live/stop \
     --runtime data/predictor/runtime/openhands --predictor-tokens estimated
 ```
 
 `run_modal.py --runtime` puts the chosen model folder and every gold table its `meta.json` lists
 into the sandbox image, and stops before any sandbox starts if one is missing.
+
+**Choosing the models for `--mode stop`, from the replay in step 3.** Each of the two runs prints
+a table ("2. One batch at a time"). Read its `standard design` line under `cross-fit`: the compute
+and coverage with the calibration that stop mode uses (`--calibrate-from` the full runs). Ignore
+`oracle`, a bound rather than a method.
+
+| What the two `cross-fit` lines show | Use for `--mode stop` |
+| --- | --- |
+| The OpenHands-trained models need at least 5 points less compute | `--runtime data/predictor/runtime/openhands --predictor-tokens estimated` |
+| Anything else | The defaults: the Verified-trained models, no extra flags |
+
+- **Why 5 points.** Both runtimes are replayed on the same tasks, but 50 tasks are few: on
+  Vedanti's two Nebius batches of 500, the same models already differed by 11 points between
+  batches. A smaller gap is no reason to leave the defaults, which need no extra settings.
+- **Then two checks on the chosen line.** Coverage at least 93%: below that the error bars are
+  unreliable on these runs; take the other runtime if its coverage is fine, or run more full
+  tasks. Compute below 100%: if even the cheaper one is above, early stopping saves nothing on
+  these runs, and stop mode only shows that the score stays unbiased and the error bar valid.
+- **The stop runs**, here on the same 50 tasks so that the estimate can be compared with the full
+  runs' resolve rate (a stop run has new luck, and calibrating on the same tasks' earlier runs
+  favours the method a little; new tasks, such as `--slice 50:100`, avoid that but have no full
+  runs to compare with):
+
+```bash
+python openhands_plugin/swebench/run_modal.py --mode stop --slice 0:50 -w 10 --out data/openhands_live/stop \
+    --calibrate-from data/openhands_live/full/live-logged.jsonl        # + the chosen runtime's flags
+```
+
+`--calibrate-from` takes the converted full runs directly: the adapter reads each task's outcome
+from them (`plugin_adapter.read_outcomes`).
 
 ## How we got here
 
