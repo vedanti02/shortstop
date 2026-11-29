@@ -3,6 +3,9 @@
     python predictor/cost_aware.py                      # SWE-bench Verified, gold LightGBM
     python predictor/cost_aware.py --features data/rebench_lb/features_rich.pkl \
         --predictions data/predictor/rebench_lb/predictions_gold_loao.pkl --name cost_aware_rebench
+    python predictor/cost_aware.py --features data/openhands_folds/features_rich.pkl \\
+        --predictions data/predictor/openhands/predictions_gold_notask_loao.pkl \\
+        --name openhands_cost_aware --no-task-features     # OpenHands, folds of tasks as agents
 
 By Theorem 1 (coverage/THEORY.md) the optimal reach probability grows with the expected squared
 error of the current prediction and shrinks with the expected cost still to come. Vedanti's
@@ -89,7 +92,11 @@ def task_cost(rows: pd.DataFrame, rel_log_cost: pd.DataFrame, agents: list[str],
 
 def fit_reg(train: pd.DataFrame, cols: list[str], target: str, seed: int = 0) -> lgb.Booster:
     agents = sorted(train["agent"].unique())
-    valid = set(np.random.default_rng(seed).choice(agents, size=4, replace=False))
+    if len(agents) < 2:
+        raise ValueError("early stopping holds out whole agents: need at least two")
+    # 4 of the 36 other Verified agents (as before); 1 of the 4 other folds of OpenHands tasks
+    n_valid = min(4, max(1, len(agents) // 4))
+    valid = set(np.random.default_rng(seed).choice(agents, size=n_valid, replace=False))
     is_valid = train["agent"].isin(valid).to_numpy()
     dtr = lgb.Dataset(train.loc[~is_valid, cols], train.loc[~is_valid, target])
     dva = lgb.Dataset(train.loc[is_valid, cols], train.loc[is_valid, target])
@@ -97,10 +104,16 @@ def fit_reg(train: pd.DataFrame, cols: list[str], target: str, seed: int = 0) ->
                      callbacks=[lgb.early_stopping(50, verbose=False)])
 
 
-def learn_inputs(d, outcomes, rel_log_cost) -> pd.DataFrame:
+def learn_inputs(d, outcomes, rel_log_cost, task_features: bool = True) -> pd.DataFrame:
+    """task_features=False leaves out the task's solve rate and cost among the other agents, which
+    are undefined when every run comes from one model (openhands_predictor.py)."""
     agents = sorted(outcomes.columns)
-    cost_cols = GROUPS["gold"] + ["task_cost"]
-    err_cols = GROUPS["gold"] + ["task_cost", "f"]
+    if task_features:
+        cost_cols = GROUPS["gold"] + ["task_cost"]
+        err_cols = GROUPS["gold"] + ["task_cost", "f"]
+    else:
+        cost_cols = list(GROUPS["gold_notask"])
+        err_cols = GROUPS["gold_notask"] + ["f"]
     parts = []
     for a in agents:
         others = [b for b in agents if b != a]
@@ -178,10 +191,13 @@ def main() -> None:
     parser.add_argument("--features", type=Path, default=Path("data/swebench_verified/features_rich.pkl"))
     parser.add_argument("--predictions", type=Path, default=Path("data/predictor/predictions_gold_loao.pkl"))
     parser.add_argument("--name", default="cost_aware")
+    parser.add_argument("--no-task-features", action="store_true",
+                        help="leave out the task's solve rate and cost among other agents (one model: "
+                             "the OpenHands folds of openhands_predictor.py)")
     args = parser.parse_args()
 
     d, outcomes, rel_log_cost = prepare(args.features, args.predictions)
-    inputs = learn_inputs(d, outcomes, rel_log_cost)
+    inputs = learn_inputs(d, outcomes, rel_log_cost, task_features=not args.no_task_features)
     inputs.to_pickle(f"data/predictor/{args.name}_inputs.pkl")
     res = policies(inputs)
     out = Path(__file__).parent / "results" / f"{args.name}.csv"
