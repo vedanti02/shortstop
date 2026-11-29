@@ -184,9 +184,11 @@ The same pipeline with the learned predictor in place of the never-stop placehol
 the same seed (`base.yaml`) and the same calibration, so the arms share step-0 predictions and
 stop draws.
 
-1. **Build what the predictor loads** (once; see "Run it" in `predictor/README.md`):
-   `data/meta/swebench_verified.parquet` and `python predictor/export.py runtime`, which writes
-   `data/predictor/runtime/all/`. The environment also needs `scipy`, `lightgbm` and `pyarrow`.
+1. **Get what the predictor loads** (once): `python predictor/fetch_models.py --models all`
+   downloads `data/predictor/runtime/all/` from Hugging Face and builds
+   `data/meta/swebench_verified.parquet` (or build both yourself, "Run it" in
+   `predictor/README.md`). The environment also needs `scipy`, `lightgbm`, `pyarrow` and
+   `huggingface_hub`.
 
 2. **Save the baseline's full-run outcomes for calibration** as `{task_id: 0 or 1}` inside
    `tool_ab/`, which is the folder the Modal image carries:
@@ -222,6 +224,47 @@ stop draws.
 
    Runs the plug-in stops submit nothing, so `evaluate.py` starts no sandbox for them, and
    `analyze.py` is skipped because it needs full runs.
+
+### Live result (run `stop-100`, 2026-11-29)
+
+All four arms on the same 100 tasks as the full run, with the Verified-trained models
+(`runtime/all`, fetched with `predictor/fetch_models.py --models all`) and calibrated on the
+v2 full run's baseline outcomes (`calibration/qwen-baseline.json`: 100 tasks, 39 resolved).
+A 10-task baseline pilot on Modal came first. Every run ended as an agent outcome: no
+infrastructure errors, no grading errors, and every stop record passes the monitor's checks.
+The run took about an hour; the pilot and the run together cost $3.32 of Modal compute, against
+about $44 for the full run. Full report: `results/stop_run_report.md` (and `.json`).
+
+| Arm | Live estimate (95% interval) | Full-run rate | Ran past step 1 | Share of full-run tokens |
+| --- | --- | --- | --- | --- |
+| baseline | 0.347 (0.194 to 0.500) | 0.390 | 16 / 100 | 9.4% |
+| descriptions | 0.218 (0.038 to 0.397) | 0.260 | 16 / 100 | 7.1% |
+| search | 0.404 (0.221 to 0.586) | 0.343 | 16 / 100 | 6.8% |
+| compressed | 0.327 (0.170 to 0.483) | 0.320 | 16 / 100 | 9.6% |
+
+| Change | Live difference (95% interval) | Full-run difference | Verdict |
+| --- | --- | --- | --- |
+| descriptions | -0.130 (-0.297 to +0.038) | -0.130 | no detectable difference |
+| search | +0.056 (-0.091 to +0.203) | -0.051 | no detectable difference |
+| compressed | -0.020 (-0.050 to +0.009) | -0.070 | no detectable difference |
+
+- **Every arm's interval contains its full-run rate, for 7-10% of the full run's tokens.**
+  About 88% of runs stop, nearly all before step 1 (the mean step-1 reach probability is 0.18),
+  so most of the saving comes from the decision before the first step.
+- **No tool change is detectable at this precision.** Descriptions' live difference equals the
+  full run's (-0.130), but its interval crosses zero; the full run, which finished every run,
+  called it worse.
+- **The paired intervals rest on few tasks.** The arms share stop draws, so the same 16 tasks run
+  past step 1 in every arm, and 85 of the 100 paired differences are exactly zero. Compressed's
+  interval (-0.050 to +0.009) misses its full-run difference (-0.070): a normal interval from 15
+  nonzero values is unreliable, and the full run's outcomes are themselves one draw of a
+  stochastic agent (the baseline's sympy__sympy-23950 resolved in one run and not the other).
+- **The offline rehearsal predicted this.** `predictor/plugin_rehearsal.py` on the logged v2
+  runs with the same settings gave the same pattern: 88% stopped, 7-10% of tokens, every
+  arm covered, no detectable difference.
+- `search/sphinx-doc__sphinx-7454`, excluded from the full run after losing its sandbox twice,
+  was stopped before step 1 here, so all 100 tasks count in every arm. Run data (trajectories,
+  stop records, decision logs) stays out of git, in `data/tool_ab/remote/stop-100/`.
 
 ## Notes for the team
 
