@@ -60,6 +60,8 @@ image = (
     .add_local_dir(REPO / "tool_ab", "/repo/tool_ab",
                    ignore=["**/__pycache__", ".env", "results", "tests", "remote"])
     .add_local_dir(REPO / "predictor", "/repo/predictor", ignore=["**/__pycache__", "results", "*.md"])
+    # the runtime imports coverage/stopping.py
+    .add_local_dir(REPO / "coverage", "/repo/coverage", ignore=["**/__pycache__", "results", "*.md"])
 )
 if modal.is_local():  # only --stop runs need these, so a never-stop run deploys without them
     if (REPO / RUNTIME).is_dir():
