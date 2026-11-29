@@ -5,8 +5,9 @@ shortstop estimator needs so that the benchmark score stays exactly unbiased. It
 OpenHands counterpart of the mini-swe-agent plug-in in `tool_ab/shortstop_plugin`, with the
 same decision rule, the same random draw and the same record format.
 
-Status: the decision logic and the OpenHands hook are tested offline with a scripted model.
-It has not yet been run with a real model or on a SWE-bench sandbox; see
+Status: the decision logic and the OpenHands hook are tested offline with a scripted model,
+and the learned predictor is checked through the hook against `runtime.py`. With a real model
+it has only made a single-step run on a toy task, and it has not run on a SWE-bench sandbox; see
 [What is and is not tested](#what-is-and-is-not-tested).
 
 ## Install
@@ -276,8 +277,8 @@ Read these before relying on it:
 python -m pytest openhands_plugin/tests -q
 ```
 
-Tested offline (72 tests with the pinned SDK installed; 50 run and the SDK tests are skipped
-without it):
+Tested offline (74 tests with the pinned SDK, lightgbm and the runtime models; 50 run and the
+rest are skipped without the SDK):
 
 - The controller alone: full runs under never-stop, stops at exactly the step the seeded
   uniform gives, one draw per step when asked repeatedly, the limit rule, a run that ends
@@ -290,14 +291,31 @@ without it):
   converting, and one run with the real terminal and file editor tools on the local machine
   to check the step text.
 - That `predictor/step_features.py` computes the expected features from rendered steps.
+- The real `predictor/plugin_adapter.py` with its trained models
+  (`tests/test_oh_learned_predictor.py`; needs `predictor/export.py runtime`). A six-step run
+  with the real terminal and file editor tools on a SWE-bench Verified task ID gets, at every
+  step, the same prediction and reach probability as `runtime.py`'s `standard` design computes
+  for the same steps and draw, and the same estimate. The prediction moves during the run
+  (0.90 before step 1, 0.70 before step 6 in this script), and a run stopped by the learned
+  rule stops at the step where the runtime stops it, with no model call for that step.
+
+Checked once by hand with a real model (`examples/local_model_check.py`, a local
+`llama3.2` through Ollama, toy one-file tasks): a full run, a run stopped by the learned rule
+before its first step and a run under a constant continue probability all passed the
+script's checks (one model call per step, none for a stopped run, token counts from the
+model's own usage: 2,048 prompt and 447 completion tokens, and records equal to the adapter's
+decision log). That run had a single step, because Ollama's default 2,048-token context cut
+the prompt; with a 16,384-token context the first call did not return within 19 minutes on
+an 8 GB laptop, so a multi-step run with a real model is still to be done on a hosted
+endpoint.
 
 Not tested:
 
-- A run with a real model. Token counts in particular were checked only with usage records
-  written by the test model, in the place the SDK's model client writes them.
+- A multi-step run with a real model (see above for the single-step one).
 - A SWE-bench task, a Docker or remote sandbox, or the OpenHands benchmarks harness.
-- The real `predictor/plugin_adapter.py` with its models, and `predictor/live_monitor.py`
-  on this plug-in's output.
+- Whether the learned predictor saves compute on OpenHands runs. The check above shows that
+  it answers correctly, not that its predictions are good for this harness.
+- `predictor/live_monitor.py` on this plug-in's output.
 - Condensers, critics, MCP tools, sub-agents, model fallbacks, several conversations in
   parallel threads.
 
