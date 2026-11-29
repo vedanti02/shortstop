@@ -9,9 +9,12 @@ Then:
     modal deploy tool_ab/serving/serve_qwen.py     # prints the endpoint URL
     modal app stop shortstop-qwen                  # stop it when the runs are done
 
-For OpenHands runs (openhands_plugin/swebench/), a 128K context on an H100:
+For OpenHands runs (openhands_plugin/swebench/), a 128K context on an H100 with cascade attention
+off. With it on, vLLM 0.11.0 died under 20 concurrent runs (see DISABLE_CASCADE below); with it
+off, 12 workers ran cleanly:
 
-    SHORTSTOP_GPU=H100 SHORTSTOP_MAX_MODEL_LEN=131072 modal deploy tool_ab/serving/serve_qwen.py
+    SHORTSTOP_GPU=H100 SHORTSTOP_MAX_MODEL_LEN=131072 SHORTSTOP_DISABLE_CASCADE=1 \\
+        modal deploy tool_ab/serving/serve_qwen.py
 
 Put the URL (with /v1 appended) and the key in tool_ab/.env (see .env.example).
 

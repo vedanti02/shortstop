@@ -41,6 +41,11 @@ numbers drop to 50.8%, 47.1%, 44.7% and 42.7%.
   by repository, they cost 88 to 90% on the same tasks, with valid error bars. The saving is
   small because OpenHands outcomes are decided at the last step (the proposal's test: 90% of the
   increment variance there).
+- **Live runs (Nov 29).** OpenHands with Qwen3-Coder-30B on 100 Verified tasks, with the stopping
+  rule in the loop. Replaying the live full runs, the Verified-trained models need 44 to 50% of
+  full-run compute against 73 to 82% for the OpenHands-trained ones, so they stay the default on
+  Verified. Three live stop runs used 4 to 8% of the full runs' tokens, and all three 95% intervals
+  contain the full-run resolve rate ([results/live_openhands_verified.md](results/live_openhands_verified.md)).
 
 **What did not:** richer features inside the run, training on the variance objective (the theory
 note shows it cannot win), learning the agent's strength during the evaluation (it ties
@@ -56,8 +61,8 @@ it is an option (`--seeds 3`) next to the single-seed models.
   same task passing one time and failing the next. No predictor can remove it.
 - A run's outcome becomes predictable only at the very end, when the hidden tests run.
 
-**Still open:** everything is measured by replaying logged runs, the balanced design's proof
-needs a second reader, and very weak agents are still expensive. See
+**Still open:** only one agent has run live so far (everything else replays logged runs), the
+balanced design's proof needs a second reader, and very weak agents are still expensive. See
 [What this does not show yet](#what-this-does-not-show-yet).
 
 ## Contents
@@ -1003,21 +1008,29 @@ Qwen3-Coder-30B with OpenHands on 100 Verified tasks with the stopping rule in t
   was 70K tokens, inside the 128K window.
 - **Replay:** the Verified-trained models need 44–50% of full-run compute with 92–95% coverage.
   The OpenHands-trained models need 73–82%. The Verified-trained models know each task's solve
-  rate among the 37 agents (first-guess AUC 0.88–0.93 against 0.70–0.82), and that outweighs
-  their misreading of OpenHands steps. On SWE-rebench tasks, where they lack that signal, they
-  cost 111–126%.
+  rate among the 37 agents (first-guess AUC 0.88–0.93 against 0.70–0.82), and their guesses
+  stayed level during these runs instead of getting worse as on Nebius's runs. On SWE-rebench
+  tasks, where they lack the solve rate, they cost 111–126%.
 - **Live stop runs:** every 95% interval contained the full-run rate, with 4–8% of the
   full-run tokens:
-  - 0.647 (0.506–0.788) against 0.560, calibrated on the same tasks' earlier runs;
+  - 0.647 (0.506–0.788) against 0.560, calibrated on the same tasks' earlier runs. That sets the
+    batch's mean first guess to 0.560, so this one is not an independent test;
   - 0.192 (−0.26–0.64) and 0.552 (−0.01–1.11) against 0.520, calibrated on other tasks, where
     the intervals are wide at these budgets.
 
 The steps below repeat it. `--mode full` runs record complete runs, which are replayed through
-both runtimes (as `openhands_check.py` does) before choosing one for `--mode stop`:
+both runtimes (as `openhands_check.py` does) before choosing one for `--mode stop`. We used 12
+workers on one H100: with 20, before cascade attention was turned off, the vLLM engine crashed. A
+rerun skips tasks that already have a record, so delete a failed run's files to retry it.
 
 ```bash
+# 0. the models and their gold tables, then the model server (128K context, no cascade attention);
+#    put its URL, with /v1 appended, and the key in tool_ab/.env
+python predictor/fetch_models.py
+SHORTSTOP_GPU=H100 SHORTSTOP_MAX_MODEL_LEN=131072 SHORTSTOP_DISABLE_CASCADE=1 \
+    modal deploy tool_ab/serving/serve_qwen.py
 # 1. full runs (the default models are asked at every step but never stop a run), then grading
-python openhands_plugin/swebench/run_modal.py --mode full --slice 0:50 -w 10 --out data/openhands_live/full
+python openhands_plugin/swebench/run_modal.py --mode full --slice 0:50 -w 12 --out data/openhands_live/full
 python tool_ab/evaluate.py --preds data/openhands_live/full/preds.json --run-id openhands-full \
     --out data/openhands_live/full/eval
 # 2. the steps with each runtime's token counts: the SDK's, and characters / 4
@@ -1026,15 +1039,17 @@ python -m shortstop_openhands.convert --runs $R/runs --report $REPORT --agent li
 python -m shortstop_openhands.convert --runs $R/runs --report $REPORT --agent live-estimated \
     --tokens estimated --out $R
 # 3. compute and coverage of early stopping on those runs, with each runtime (--batch: the number of
-#    runs the conversion kept, which it prints; runs that hit an infrastructure error are left out)
+#    runs the conversion kept, which it prints; runs that hit an infrastructure error are left out).
+#    --name names the files in results/; ours are live_verified_all_* and live_verified_openhands_*
 python -I predictor/openhands_check.py --runs $R/live-logged.jsonl --batch 50 --batches 1 \
-    --gold data/meta/swebench_verified.parquet --name live_verified_all
+    --gold data/meta/swebench_verified.parquet --name my_live_all
 python -I predictor/openhands_check.py --runs $R/live-estimated.jsonl --batch 50 --batches 1 \
     --gold data/meta/swebench_verified.parquet --runtime data/predictor/runtime/openhands \
-    --kappas predictor/results/openhands_cost_aware.csv --name live_verified_openhands
-# 4. stopping runs with the chosen models (see "Choosing the models" below), e.g. the OpenHands-trained ones:
-python openhands_plugin/swebench/run_modal.py --mode stop --slice 50:100 -w 10 --out data/openhands_live/stop \
-    --runtime data/predictor/runtime/openhands --predictor-tokens estimated
+    --kappas predictor/results/openhands_cost_aware.csv --name my_live_openhands
+# 4. stopping runs with the chosen models (see "Choosing the models" below) on new tasks, calibrated
+#    on the full runs, e.g. with the OpenHands-trained ones:
+python openhands_plugin/swebench/run_modal.py --mode stop --slice 50:100 -w 12 --out data/openhands_live/stop_new \
+    --calibrate-from $R/live-logged.jsonl --runtime data/predictor/runtime/openhands --predictor-tokens estimated
 ```
 
 `run_modal.py --runtime` puts the chosen model folder and every gold table its `meta.json` lists
@@ -1058,17 +1073,35 @@ and coverage with the calibration that stop mode uses (`--calibrate-from` the fu
   tasks. Compute below 100%: if even the cheaper one is above, early stopping saves nothing on
   these runs, and stop mode only shows that the score stays unbiased and the error bar valid.
 - **The stop runs**, here on the same 50 tasks so that the estimate can be compared with the full
-  runs' resolve rate (a stop run has new luck, and calibrating on the same tasks' earlier runs
-  favours the method a little; new tasks, such as `--slice 50:100`, avoid that but have no full
-  runs to compare with):
+  runs' resolve rate. A stop run has new luck, and calibrating on the same tasks' earlier runs is
+  not an independent check: the shift sets the batch's mean first guess equal to their full-run
+  rate. New tasks, as in step 4, avoid that, but need their own full runs to compare with:
 
 ```bash
-python openhands_plugin/swebench/run_modal.py --mode stop --slice 0:50 -w 10 --out data/openhands_live/stop \
+python openhands_plugin/swebench/run_modal.py --mode stop --slice 0:50 -w 12 --out data/openhands_live/stop \
     --calibrate-from data/openhands_live/full/live-logged.jsonl        # + the chosen runtime's flags
 ```
 
 `--calibrate-from` takes the converted full runs directly: the adapter reads each task's outcome
 from them (`plugin_adapter.read_outcomes`).
+
+**Scoring a stop run.** Grade only the runs that reached the end: a stopped run has an empty patch,
+and its estimate needs no outcome. Then convert the stop runs and the full runs under one arm name,
+and compare them. On our batch these commands give 0.647 (0.506 to 0.788) against 0.560:
+
+```bash
+S=data/openhands_live/stop; F=data/openhands_live/full
+python tool_ab/evaluate.py --preds $S/preds.json --run-id openhands-stop --out $S/eval --instance-ids \
+    $(python -I -c "import glob, json; print(' '.join(r['instance_id'] for r in (json.load(open(f)) for f in sorted(glob.glob('$S/runs/*.shortstop.json'))) if not r['shortstop']['stopped_early']))")
+python -m shortstop_openhands.convert --runs $S/runs --report $S/eval/openhands-stop.json \
+    --agent live-verified --out $S
+python -m shortstop_openhands.convert --runs $F/runs --report $F/eval/openhands-full.json \
+    --agent live-verified --out data/openhands_live/truth
+python -I predictor/live_monitor.py report --data $S --arms verified --prefix live- --truth data/openhands_live/truth
+```
+
+The report gives the score and its 95% interval, the runs started and stopped early, the tokens as a
+share of the full runs', and the checks on every stop record.
 
 ## How we got here
 
@@ -1748,7 +1781,11 @@ levers above are information that arrives early and agent-level calibration.
 
 ## What this does not show yet
 
-- **Offline only.** Every number comes from replaying logged runs, the rehearsal through Rishi's real plug-in included; live runs are the real test.
+- **One agent live.** OpenHands with Qwen3-Coder-30B ran live on 100 Verified tasks with the
+  stopping rule in the loop (`results/live_openhands_verified.md`). Every other number comes from
+  replaying logged runs, the rehearsal through Rishi's real plug-in included. The live stop runs
+  start only 5 to 8 runs per batch of 50, so they check that the error bars hold; the saving is
+  measured by replaying the live full runs.
 - **The balanced design's proof needs a second reader.** THEORY_BALANCED.md proves the
   `balanced` interval from standard results and every identity is checked numerically, but
   nobody has yet read it step by step. `runtime.py` defaults to the standard design, whose

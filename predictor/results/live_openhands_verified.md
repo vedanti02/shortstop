@@ -5,7 +5,7 @@ The first live runs of the OpenHands plug-in with the stopping rule in the loop.
 - **Harness:** OpenHands SDK 1.64.1 through `openhands_plugin/swebench/run_modal.py`, 12 workers.
 - **Tasks:** 0–100 of `tool_ab/configs/tasks.txt`, in two batches of 50.
 
-The runs themselves are in `data/openhands_live/`, which isn't committed.
+The runs themselves are in `data/openhands_live/`, which isn't committed. To repeat them, follow "Live runs on SWE-bench Verified" in `predictor/README.md`: the models and the server, full runs, the replay through both runtimes, stop runs, and scoring a stop run.
 
 ## Full runs (the truth)
 
@@ -28,7 +28,17 @@ The replay uses the README's guidelines, reading the `standard` design under cro
 | All 100, as two batches of 50 | 50% (92%), 44% (93%) | 73% (96%), 74% (96%) |
 | First-guess AUC, as trained | 0.92 (tasks 0–50); 0.88, 0.93 | 0.79; 0.82, 0.70 |
 
-**Decision: the defaults, the Verified-trained models.** On Verified tasks, their knowledge of each task's solve rate among the 37 training agents outweighs their misreading of OpenHands steps. On SWE-rebench tasks, where that signal is missing, the same models cost 111–126%.
+**Decision: the defaults, the Verified-trained models.** The guidelines switch to the OpenHands-trained models only if they need at least 5 points less compute; they needed 23–36 points more, in all three replays. The Verified-trained models know each task's solve rate among the 37 training agents, and their first guess is better than the OpenHands-trained models' guess three quarters of the way through a run. Brier scores (lower is better; 0.25 knows nothing), cross-fit, for the two batches of the 100-task replay:
+
+| | Before step 1 | 75% of the way through |
+| --- | --- | --- |
+| Verified-trained | 0.148, 0.116 | 0.146, 0.109 |
+| OpenHands-trained | 0.197, 0.225 | 0.164, 0.201 |
+
+- **The Verified-trained models' guesses stay level during these runs.** On Nebius's OpenHands runs they got worse (0.25 before step 1, 0.29–0.34 at 75%), so the scaffold mismatch cost little here.
+- **The OpenHands-trained models' guesses improve during a run**, but they start much weaker and don't catch up.
+- **On SWE-rebench tasks**, where the solve rate is missing, the Verified-trained models cost 111–126% and the OpenHands-trained ones 88–90%, so the choice there goes the other way.
+- **One check came in a point short.** The guidelines ask for coverage of at least 93% on the chosen line. The 50-task replay that made the decision passed (95%), but one batch of the 100-task replay gave 92%: the Verified-trained models' error bars run slightly narrow on batches of 50. The OpenHands-trained models' coverage was 96–97%.
 
 The replay results are in `live_verified{,100}_{all,openhands}_{signal,designs}.csv`.
 
@@ -42,7 +52,7 @@ The replay results are in `live_verified{,100}_{all,openhands}_{signal,designs}.
 
 - **Coverage:** all three intervals contain the full-run rate, and every stop record passes the estimator's checks.
 - **Each stop run is a new run with its own luck.** The model samples at temperature 0.7, so a task's outcome can differ from its full run.
-- **Calibrating on the same tasks' earlier runs** (the first row) is allowed, because the shift is fixed before the batch. It does favour the method, which is why that interval is narrow.
+- **Calibrating on the same tasks' earlier runs** (the first row) is allowed, because the shift is fixed before the batch, but it isn't an independent test of coverage. The shift sets the batch's mean first guess equal to those tasks' full-run rate (0.560), so the estimate can move away from it only through the 8 runs that started. It also helps keep that interval narrow.
 - **Calibrating on other tasks** (the last two rows) is the honest setting. At these budgets, about 5–8 runs start out of 50, so the intervals are wide.
 - **One live draw can't separate the two models.** The replay above is the better guide to which one is cheaper.
 
