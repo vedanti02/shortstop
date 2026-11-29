@@ -4,6 +4,8 @@
     python predictor/train_lgbm.py --features process         # + how the run is going
     python predictor/train_lgbm.py --features gold            # + reference-solution checks
     python predictor/train_lgbm.py --features gold --split insample   # optimistic bound
+    python predictor/train_lgbm.py --data data/openhands_folds --features gold_notask --split loao \\
+        --all-tasks --out data/predictor/openhands                    # OpenHands, folds of tasks
 
 Splits: loao trains on every other agent, lofo leaves out the agent's whole vendor, temporal
 trains only on agents submitted earlier (agents with fewer than 5 earlier ones are skipped),
@@ -44,6 +46,10 @@ GOLD = ["gold_viewed_frac", "gold_found_frac", "gold_edited_frac", "nongold_edit
         "diff_gold_frac", "diff_nongold_n", "f2p_file_runs", "f2p_name_mentions",
         "f2p_last_status", "gold_lines", "gold_files_n", "f2p_n"]
 GROUPS = {"base": BASE, "process": BASE + PROCESS, "gold": BASE + PROCESS + GOLD}
+# Without the task's solve rate among other agents, which is undefined when every run comes from
+# one model (the OpenHands folds of openhands_predictor.py). Left in, it would be missing in
+# training rows but 0 in test rows (add_task_rate sums an all-missing row to 0).
+GROUPS["gold_notask"] = [c for c in GROUPS["gold"] if c != "task_rate"]
 
 PARAMS = {"objective": "binary", "learning_rate": 0.05, "num_leaves": 63,
           "min_data_in_leaf": 200, "feature_fraction": 0.8, "bagging_fraction": 0.8,
@@ -155,6 +161,9 @@ def main() -> None:
     parser.add_argument("--tag", default="")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--seeds", help="several seeds, comma-separated (e.g. 0,1,2): predictions are averaged")
+    parser.add_argument("--all-tasks", action="store_true",
+                        help="keep tasks that not every agent ran (needed when the agents are folds of "
+                             "tasks, as in openhands_predictor.py)")
     args = parser.parse_args()
     seeds = [int(s) for s in args.seeds.split(",")] if args.seeds else [args.seed]
 
@@ -162,7 +171,8 @@ def main() -> None:
     features["task"] = features["task_id"].str.split("@").str[0]  # repeated runs share a task
     outcomes = features[features["k"] == 0].pivot_table(index="task", columns="agent",
                                                         values="outcome", aggfunc="mean")
-    outcomes = outcomes.dropna()
+    if not args.all_tasks:
+        outcomes = outcomes.dropna()
     features = features[features["task"].isin(outcomes.index)]
     weights = pd.read_pickle(args.weights).reindex(features.index) if args.weights else None
     agents = sorted(outcomes.columns)

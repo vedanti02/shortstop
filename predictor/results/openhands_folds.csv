@@ -1,0 +1,7 @@
+agent,source,tasks,runs,solve_rate,repositories,rows
+openhands-fold-1,nebius_openhands_qwen3-coder-480b,1109,11191,0.46474847197532654,303,737544.0
+openhands-fold-2,nebius_openhands_qwen3-coder-480b,1047,11191,0.5158609747886658,307,702522.0
+openhands-fold-3,nebius_openhands_qwen3-coder-480b,1035,11190,0.48739945888519287,307,727894.0
+openhands-fold-4,nebius_openhands_qwen3-coder-480b,1052,11191,0.46376553177833557,308,728450.0
+openhands-fold-5,nebius_openhands_qwen3-coder-480b,1063,11190,0.46639856696128845,308,718257.0
+test (Vedanti's batches),nebius,1000,1000,0.478,365,

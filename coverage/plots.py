@@ -2,6 +2,7 @@
 
     python coverage/plots.py                   # reads results/results_loao.csv
     python coverage/plots.py --split temporal
+    python coverage/plots.py --tag _lgbm --predictor "LightGBM predictor, held-out agents"
 
 Left: interval coverage against compute used. Right: compute needed to reach a fixed
 interval width, relative to full runs. Output: coverage/results/headline_<split>.png
@@ -36,9 +37,11 @@ def style(ax):
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--split", choices=["loao", "temporal", "lofo"], default="loao")
+    parser.add_argument("--tag", default="", help="reads results_<split><tag>.csv, e.g. _lgbm")
+    parser.add_argument("--predictor", default="stand-in predictor", help="named in the caption")
     args = parser.parse_args()
     folder = Path(__file__).parent / "results"
-    results = pd.read_csv(folder / f"results_{args.split}.csv")
+    results = pd.read_csv(folder / f"results_{args.split}{args.tag}.csv")
     n_agents = results["agent"].nunique()
 
     fig, (left, right) = plt.subplots(1, 2, figsize=(12, 4.8), facecolor=SURFACE)
@@ -92,10 +95,10 @@ def main() -> None:
     style(right)
 
     fig.text(0.01, 0.01, f"{n_agents} mini-swe-agent submissions on SWE-bench Verified, "
-             f"stand-in predictor ({args.split}). Faint dots are single agents; "
+             f"{args.predictor} ({args.split}). Faint dots are single agents; "
              "large dots are the mean (left) and median (right).", color=MUTED, fontsize=8.5)
     fig.tight_layout(rect=(0, 0.04, 1, 1))
-    out = folder / f"headline_{args.split}.png"
+    out = folder / f"headline_{args.split}{args.tag}.png"
     fig.savefig(out, dpi=160)
     print(f"wrote {out}")
 

@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "shortstop-openhands"
+version = "0.1.0"
+description = "shortstop continue-or-stop hook for the OpenHands agent SDK"
+readme = "README.md"
+requires-python = ">=3.10"
+# Also needs the `shortstop` package from the root of this repository (pip install -e .).
+dependencies = []
+
+[project.optional-dependencies]
+openhands = ["openhands-sdk==1.64.1", "openhands-tools==1.64.1"]
+dev = ["pytest", "ruff"]
+
+[tool.setuptools]
+packages = ["shortstop_openhands"]

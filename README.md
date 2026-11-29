@@ -24,6 +24,7 @@ Extras: `pip install -e ".[dev,predictor]"` adds LightGBM (on macOS, run `brew i
 | `coverage/` | Vedanti | The finding, the estimator, confidence intervals, coverage and cost plots |
 | `predictor/` | Deepika | The learned step predictor, compared against LightGBM |
 | `tool_ab/` | Rishi | Tool A/B agent runs and the mini-swe-agent plug-in |
+| `openhands_plugin/` | shared | The same continue-or-stop hook for the OpenHands agent SDK |
 | `data/` | everyone | Local trajectories and outputs. Not committed |
 | `tests/` | shared | Tests for the shared contract |
 

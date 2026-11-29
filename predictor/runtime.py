@@ -49,8 +49,8 @@ moves every success prediction by one logit shift, chosen so that the mean step-
 those tasks equals the agent's solve rate on them. Use outcomes of earlier full runs of the same
 agent (other tasks than the batch are fine) and calibrate before the batch starts: the shift is
 then part of the predictor, so every run's estimate stays exactly unbiased. On Rishi's Qwen runs
-it cut compute from 84-170% to 49-65% of full runs, with coverage at 94-96%
-(predictor/tool_ab_check.py).
+(the v2 data of Nov 23) it cut compute from 84-171% to 47-69% of full runs, with coverage at
+94-96% (predictor/tool_ab_check.py).
 For a tool A/B test, give both arms the same shift (the baseline's) and the same seed, so their
 step-0 predictions and stopping draws match.
 
@@ -278,6 +278,7 @@ class Plan:
     """One evaluation batch. The two designs below differ only in uniforms() and half_width()."""
 
     design = ""
+    needs_every_task = False
 
     def __init__(self, rt: Runtime, task_ids: list[str], rng):
         self.rt, self.task_ids = rt, list(task_ids)
@@ -295,12 +296,22 @@ class Plan:
         """Half-width of the 95% interval around the mean of the per-run estimates est."""
         raise NotImplementedError
 
+    def check_complete(self) -> None:
+        """The balanced designs' intervals are computed from the planned strata, so they need a run
+        for every planned task; the standard design's interval holds for the runs present."""
+        missing = [t for t in self.task_ids if t not in self.runs]
+        if self.needs_every_task and missing:
+            raise RuntimeError(f"the {self.design} design's interval is computed from the planned strata, but "
+                               f"{len(missing)} planned task(s) have no run, e.g. {', '.join(missing[:3])}: "
+                               "start every task, or use design='standard'")
+
     def start(self, task_id: str) -> Run:
         self.runs[task_id] = Run(self, task_id, float(self.u[task_id]))
         return self.runs[task_id]
 
     def result(self) -> dict:
         ids = [t for t in self.task_ids if t in self.runs]
+        self.check_complete()
         runs = [self.runs[t] for t in ids]
         unended = [r.task_id for r in runs if not r.done]
         if unended:
@@ -336,6 +347,7 @@ class BalancedPlan(Plan):
     Theorem B4)."""
 
     design = "balanced"
+    needs_every_task = True
 
     def uniforms(self, rng) -> np.ndarray:
         if len(self.task_ids) < 2:
@@ -365,6 +377,7 @@ class UnprovenBalancedPlan(Plan):
     Not proven: that interval is slightly too narrow in general (THEORY_BALANCED.md, Section 4)."""
 
     design = "balanced-unproven"
+    needs_every_task = True
 
     def uniforms(self, rng) -> np.ndarray:
         p1 = np.array([self.p1[t] for t in self.task_ids])[None, :]

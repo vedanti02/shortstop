@@ -17,6 +17,17 @@ tasks start and the script exits with an error; fix it, then rerun with --retry-
 Outputs go to data/tool_ab/runs/<arm>/: one <task>/<task>.traj.json per run and preds.json
 for evaluation. Finished tasks are skipped on a rerun unless --redo-existing is given;
 --retry-errors reruns only the tasks that ended in an infrastructure error.
+
+With --stop the arm stops runs early with the learned predictor (predictor/plugin_adapter.py,
+the runtime's `standard` design) instead of the never-stop placeholder:
+
+    python tool_ab/run_arm.py --arm search --slice 0:100 -w 16 --stop \
+        --calibrate-from data/tool_ab/qwen-baseline.jsonl
+
+Give every arm the same --slice, the same --calibrate-from (earlier full runs of the baseline)
+and the same seed (base.yaml), so the arms share step-0 predictions and stop draws. The settings
+used are written to <output>/stopping.yaml and every decision to
+<output>/../../live/<arm>.decisions.jsonl, where predictor/live_monitor.py looks for them.
 """
 
 from __future__ import annotations
@@ -52,6 +63,44 @@ def arm_config(arm: str, overrides: tuple[str, ...] = ()) -> dict:
     from minisweagent.utils.serialize import recursive_merge
 
     return recursive_merge(*(get_config_from_spec(s) for s in config_specs(arm, overrides)))
+
+
+def stop_config(arm: str, tasks_path: Path, slice_spec: str, output: Path,
+                runtime: Path, calibrate_from: Path | None) -> dict:
+    """Agent settings that stop runs early with the learned predictor (predictor/plugin_adapter.py).
+
+    The settings go to the predictor only: the policy without settings uses the predictor's
+    session, so the two cannot disagree. The seed stays the one in base.yaml, shared by all arms.
+    """
+    settings = {
+        "runtime": str(runtime),
+        "tasks_file": str(Path(tasks_path).resolve()),
+        "slice": slice_spec,
+        "arm": arm,
+        "log": str(decision_log(arm, output)),
+    }
+    if calibrate_from is not None:
+        settings["calibrate_from"] = str(Path(calibrate_from).resolve())
+    return {"agent": {
+        "predictor": "plugin_adapter.predictor",
+        "predictor_kwargs": settings,
+        "stop_policy": "plugin_adapter.policy",
+        "stop_policy_kwargs": {},
+    }}
+
+
+def decision_log(arm: str, output: Path) -> Path:
+    """<root>/live/<arm>.decisions.jsonl for runs in <root>/runs/<arm>."""
+    return Path(output).resolve().parent.parent / "live" / f"{arm}.decisions.jsonl"
+
+
+def write_stop_config(config: dict, output: Path) -> Path:
+    import yaml
+
+    Path(output).mkdir(parents=True, exist_ok=True)
+    path = Path(output) / "stopping.yaml"
+    path.write_text(yaml.safe_dump(config, sort_keys=False))
+    return path
 
 
 def read_tasks(path: Path) -> list[str]:
@@ -177,7 +226,17 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--redo-existing", action="store_true")
     parser.add_argument("--retry-errors", action="store_true",
                         help="Rerun tasks whose last run ended in an infrastructure error")
-    return parser.parse_args(argv)
+    parser.add_argument("--stop", action="store_true",
+                        help="Stop runs early with the learned predictor (predictor/plugin_adapter.py)")
+    parser.add_argument("--runtime", type=Path, default=REPO / "data" / "predictor" / "runtime" / "all",
+                        help="With --stop: the model folder made by predictor/export.py runtime")
+    parser.add_argument("--calibrate-from", type=Path, default=None,
+                        help="With --stop: earlier full runs of the baseline, a shared-format JSONL "
+                             "or a JSON {task_id: 0 or 1}. Give every arm the same file")
+    args = parser.parse_args(argv)
+    if args.calibrate_from is not None and not args.stop:
+        parser.error("--calibrate-from needs --stop")
+    return args
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -195,8 +254,13 @@ def main(argv: list[str] | None = None) -> None:
     if not tasks:
         raise SystemExit("No tasks selected")
     output = args.output or REPO / "data" / "tool_ab" / "runs" / args.arm
-    specs = config_specs(args.arm, tuple(args.config))
-    preload_stop_components(arm_config(args.arm, tuple(args.config)))
+    overrides = tuple(args.config)
+    if args.stop:
+        sys.path.insert(0, str(REPO / "predictor"))  # plugin_adapter and the runtime it loads
+        config = stop_config(args.arm, args.tasks, args.slice, output, args.runtime, args.calibrate_from)
+        overrides = (str(write_stop_config(config, output)), *overrides)  # -c overrides still apply last
+    specs = config_specs(args.arm, overrides)
+    preload_stop_components(arm_config(args.arm, overrides))
     if args.retry_errors:
         print(f"retrying {len(forget_errored_runs(output))} errored tasks")
     abort = threading.Event()

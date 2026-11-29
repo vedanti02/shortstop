@@ -1,0 +1,37 @@
+calibration,agent,true_rate,policy,design,interval,coverage,miss_below,miss_above,bias,relative_compute_actual,relative_compute_reported
+as trained,openhands-batch-0,0.436,tracking,independent,naive,0.95,0.031,0.019,-0.002309486773577618,0.9526497496408698,0.8884598496164177
+as trained,openhands-batch-0,0.436,tracking,equal-chance B=50,design + fpc + later steps,0.945,0.028,0.027,-0.0011529170597526783,0.8743623426434779,0.9793972354857958
+as trained,openhands-batch-0,0.436,tracking,equal-chance B=50,"design + fpc + later steps, gamma = f",0.945,0.028,0.027,-0.0011529170597526783,0.8743623426434779,0.974327063608643
+as trained,openhands-batch-0,0.436,cost-aware,independent,naive,0.955,0.024,0.021,0.0026401889821559,0.7901890938966842,0.8849005999895456
+as trained,openhands-batch-0,0.436,cost-aware,equal-chance B=50,design + fpc + later steps,0.943,0.033,0.024,0.0021879227650159483,0.8871162583818819,0.9451853635289156
+as trained,openhands-batch-0,0.436,cost-aware,equal-chance B=50,"design + fpc + later steps, gamma = f",0.942,0.034,0.024,0.0021879227650159483,0.8871162583818819,0.9423748584161306
+as trained,openhands-batch-1,0.52,tracking,independent,naive,0.943,0.035,0.022,0.0006125313782496811,0.9492790316516434,0.9172677785545281
+as trained,openhands-batch-1,0.52,tracking,equal-chance B=50,design + fpc + later steps,0.935,0.036,0.029,-0.0031582460992345407,0.9980818704363934,1.01014598191004
+as trained,openhands-batch-1,0.52,tracking,equal-chance B=50,"design + fpc + later steps, gamma = f",0.935,0.036,0.029,-0.0031582460992345407,0.9980818704363934,1.0049571241366735
+as trained,openhands-batch-1,0.52,cost-aware,independent,naive,0.955,0.027,0.018,-0.0020294266647979953,0.8717195351698552,0.9021414284633064
+as trained,openhands-batch-1,0.52,cost-aware,equal-chance B=50,design + fpc + later steps,0.961,0.022,0.017,-0.003342467250234127,0.8325886456773055,0.9626589031964499
+as trained,openhands-batch-1,0.52,cost-aware,equal-chance B=50,"design + fpc + later steps, gamma = f",0.961,0.022,0.017,-0.003342467250234127,0.8325886456773055,0.9601738941726714
+cross-fit,openhands-batch-0,0.436,tracking,independent,naive,0.948,0.032,0.02,-0.0016295825283796361,0.9890105095248097,0.9217718472161491
+cross-fit,openhands-batch-0,0.436,tracking,equal-chance B=50,design + fpc + later steps,0.952,0.029,0.019,-0.003964139979937831,0.8543843171346556,1.0162154631374225
+cross-fit,openhands-batch-0,0.436,tracking,equal-chance B=50,"design + fpc + later steps, gamma = f",0.952,0.029,0.019,-0.003964139979937831,0.8543843171346556,1.0109790971452737
+cross-fit,openhands-batch-0,0.436,cost-aware,independent,naive,0.959,0.019,0.022,0.0031994123390206575,0.8332123623507018,0.9188958338705469
+cross-fit,openhands-batch-0,0.436,cost-aware,equal-chance B=50,design + fpc + later steps,0.946,0.029,0.025,0.005333157393319854,0.8572460513436068,0.9659297864389164
+cross-fit,openhands-batch-0,0.436,cost-aware,equal-chance B=50,"design + fpc + later steps, gamma = f",0.946,0.029,0.025,0.005333157393319854,0.8572460513436068,0.9631072902961115
+cross-fit,openhands-batch-1,0.52,tracking,independent,naive,0.941,0.033,0.026,0.00034513992317419806,0.9419855519946855,0.9179401274557011
+cross-fit,openhands-batch-1,0.52,tracking,equal-chance B=50,design + fpc + later steps,0.938,0.037,0.025,-0.001541646720150891,0.9711189741758472,1.0084195701701404
+cross-fit,openhands-batch-1,0.52,tracking,equal-chance B=50,"design + fpc + later steps, gamma = f",0.937,0.037,0.026,-0.001541646720150891,0.9711189741758472,1.0032346209629122
+cross-fit,openhands-batch-1,0.52,cost-aware,independent,naive,0.952,0.025,0.023,-0.0016781950496455034,0.8785030489667219,0.9036307701273617
+cross-fit,openhands-batch-1,0.52,cost-aware,equal-chance B=50,design + fpc + later steps,0.953,0.027,0.02,-0.0024120434524355083,0.8889825952998995,0.9625869131745148
+cross-fit,openhands-batch-1,0.52,cost-aware,equal-chance B=50,"design + fpc + later steps, gamma = f",0.953,0.027,0.02,-0.0024120434524355083,0.8889825952998995,0.9598115506569465
+oracle,openhands-batch-0,0.436,tracking,independent,naive,0.951,0.031,0.018,-0.0023170653651634066,0.9476482986106842,0.8861716096639415
+oracle,openhands-batch-0,0.436,tracking,equal-chance B=50,design + fpc + later steps,0.945,0.028,0.027,-0.001138925877405661,0.8730394732195949,0.9790279583191376
+oracle,openhands-batch-0,0.436,tracking,equal-chance B=50,"design + fpc + later steps, gamma = f",0.945,0.028,0.027,-0.001138925877405661,0.8730394732195949,0.9739714221281723
+oracle,openhands-batch-0,0.436,cost-aware,independent,naive,0.957,0.023,0.02,0.0024877131031684763,0.791306073368284,0.8849443520393597
+oracle,openhands-batch-0,0.436,cost-aware,equal-chance B=50,design + fpc + later steps,0.94,0.037,0.023,0.0032275705924731946,0.8723492594219812,0.9423050221074291
+oracle,openhands-batch-0,0.436,cost-aware,equal-chance B=50,"design + fpc + later steps, gamma = f",0.94,0.037,0.023,0.0032275705924731946,0.8723492594219812,0.939646460402394
+oracle,openhands-batch-1,0.52,tracking,independent,naive,0.942,0.034,0.024,0.0002530099868213176,0.9358176559577019,0.910440541297756
+oracle,openhands-batch-1,0.52,tracking,equal-chance B=50,design + fpc + later steps,0.939,0.035,0.026,-0.0030818111830629435,0.9991944144110231,1.008802471952374
+oracle,openhands-batch-1,0.52,tracking,equal-chance B=50,"design + fpc + later steps, gamma = f",0.938,0.036,0.026,-0.0030818111830629435,0.9991944144110231,1.0036463218237375
+oracle,openhands-batch-1,0.52,cost-aware,independent,naive,0.953,0.023,0.024,-0.0017726533037779602,0.860253121891412,0.8921848248471719
+oracle,openhands-batch-1,0.52,cost-aware,equal-chance B=50,design + fpc + later steps,0.95,0.023,0.027,-0.0029421309650216054,0.8316865223269001,0.9510773397486769
+oracle,openhands-batch-1,0.52,cost-aware,equal-chance B=50,"design + fpc + later steps, gamma = f",0.95,0.023,0.027,-0.0029421309650216054,0.8316865223269001,0.9482855502922417

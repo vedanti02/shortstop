@@ -103,6 +103,7 @@ def main() -> None:
     parser.add_argument("--split", choices=["loao", "temporal", "lofo"], default="loao")
     parser.add_argument("--replicates", type=int, default=2000)
     parser.add_argument("--tasks", type=int, help="tasks per replicate (default: all)")
+    parser.add_argument("--tag", default="", help="added to the output name, e.g. _lgbm for another predictor")
     args = parser.parse_args()
 
     predictions = pd.read_pickle(args.data / f"predictions_{args.split}.pkl")
@@ -114,7 +115,7 @@ def main() -> None:
         print(f"done {agent}", flush=True)
 
     results = pd.DataFrame(rows)
-    suffix = f"_n{args.tasks}" if args.tasks else ""
+    suffix = (f"_n{args.tasks}" if args.tasks else "") + args.tag
     out = Path(__file__).parent / "results" / f"results_{args.split}{suffix}.csv"
     out.parent.mkdir(exist_ok=True)
     results.to_csv(out, index=False)

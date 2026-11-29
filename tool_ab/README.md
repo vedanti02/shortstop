@@ -177,6 +177,52 @@ pip install "mini-swe-agent[modal]==2.4.6" "swe-rex==1.4.0" python-dotenv  # pin
    `python tool_ab/run_arm.py --arm <arm> --slice 0:100 --retry-errors`. Agent endings (submitted, step
    limit, repeated format errors, context overflow) are real results; see `shortstop_plugin/status.py`.
 
+## Running it with early stopping
+
+The same pipeline with the learned predictor in place of the never-stop placeholder
+(`predictor/plugin_adapter.py`, the runtime's `standard` design). Every arm gets the same tasks,
+the same seed (`base.yaml`) and the same calibration, so the arms share step-0 predictions and
+stop draws.
+
+1. **Build what the predictor loads** (once; see "Run it" in `predictor/README.md`):
+   `data/meta/swebench_verified.parquet` and `python predictor/export.py runtime`, which writes
+   `data/predictor/runtime/all/`. The environment also needs `scipy`, `lightgbm` and `pyarrow`.
+
+2. **Save the baseline's full-run outcomes for calibration** as `{task_id: 0 or 1}` inside
+   `tool_ab/`, which is the folder the Modal image carries:
+
+   ```bash
+   mkdir -p tool_ab/calibration && python - <<'EOF'
+   import json
+   rows = map(json.loads, open("data/tool_ab/qwen-baseline.jsonl"))
+   outcomes = {r["task_id"]: r["outcome"] for r in rows if r["outcome"] in (0, 1)}
+   json.dump(outcomes, open("tool_ab/calibration/qwen-baseline.json", "w"), indent=1, sort_keys=True)
+   EOF
+   ```
+
+3. **Pilot locally, then run every arm on Modal.**
+
+   ```bash
+   python tool_ab/run_arm.py --arm baseline --slice 0:5 -w 5 --stop \
+       --calibrate-from tool_ab/calibration/qwen-baseline.json -o data/tool_ab/stop-pilot/runs/baseline
+   modal deploy tool_ab/remote/full_run.py           # rebuilds the image with the predictor
+   python tool_ab/remote/full_run.py launch --run-name stop-100 --slice 0:100 --stop \
+       --calibrate-from tool_ab/calibration/qwen-baseline.json
+   ```
+
+   Use a new output folder or run name: finished tasks are skipped on a rerun, so reusing the
+   full runs' folder would run nothing.
+
+4. **Watch and read the result.** `run_arm.py --stop` writes the settings to
+   `<runs>/<arm>/stopping.yaml` and every decision to `<root>/live/<arm>.decisions.jsonl`.
+   `predictor/live_monitor.py status` follows a batch; the remote run ends with
+   `live_monitor.py report`, written to `logs/stop_report.log`: each arm's score and 95% interval
+   and each arm minus the baseline, with every stop record checked. Add
+   `--truth <folder with the full runs' JSONL>` to compare with the full-run rates.
+
+   Runs the plug-in stops submit nothing, so `evaluate.py` starts no sandbox for them, and
+   `analyze.py` is skipped because it needs full runs.
+
 ## Notes for the team
 
 - **Sandbox commands run in bash with conda `testbed` active.** mini-swe-agent's `swerex_modal`

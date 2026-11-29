@@ -173,6 +173,30 @@ def test_live_loop_refuses_misuse():
         plan.result()
 
 
+@pytest.mark.parametrize("design", ["balanced", "balanced-unproven"])
+def test_balanced_designs_refuse_an_incomplete_batch(design):
+    """Their intervals are computed from the planned strata (THEORY_BALANCED.md, Section 1)."""
+    def run_to_the_end(plan, task):
+        run = plan.start(task)
+        if run.should_continue():
+            run.finish(1)  # ends during its first step, which reveals the outcome
+
+    rt = tiny_runtime()
+    tasks = [f"t{i}" for i in range(8)]
+    plan = rt.plan(tasks, seed=0, design=design)
+    for task in tasks[:-1]:
+        run_to_the_end(plan, task)
+    with pytest.raises(RuntimeError, match="t7"):
+        plan.result()
+    run_to_the_end(plan, tasks[-1])
+    assert plan.result()["tasks"] == 8
+
+    standard = rt.plan(tasks, seed=0)  # the standard interval holds for the runs present
+    for task in tasks[:3]:
+        run_to_the_end(standard, task)
+    assert standard.result()["tasks"] == 3
+
+
 def test_calibration_moves_every_prediction_by_one_logit_shift():
     rt = tiny_runtime()
     earlier = {f"e{i}": int(i < 6) for i in range(20)}  # 30% solved
