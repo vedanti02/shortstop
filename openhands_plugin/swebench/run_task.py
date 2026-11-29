@@ -42,6 +42,14 @@ MAX_NUDGES = 3
 FINISH_COMMAND = "COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT"  # how the plug-in renders the finish tool
 
 
+def capture_patch(repo: str) -> str:
+    """The repository's changes as a patch. Bytes that are not UTF-8 (a file the agent wrote in
+    another encoding, or a binary one) are replaced rather than ending the driver with a
+    UnicodeDecodeError, which lost sphinx-doc__sphinx-7454's run (a 500 KB diff)."""
+    out = subprocess.run(["bash", "-c", DIFF.format(repo=repo)], capture_output=True, check=False).stdout
+    return out.decode("utf-8", errors="replace")
+
+
 def run_with_nudges(conversation, max_iterations: int, max_nudges: int = MAX_NUDGES) -> int:
     """conversation.run(), then a nudge and another run each time the agent ended on a reply
     without a tool call (not stopped early, not at the finish tool, steps left). Returns the
@@ -122,10 +130,7 @@ def main() -> None:
         error = traceback.format_exc()[-2000:]
     save_run(conversation, args.out)
     record = shortstop_record(conversation)
-    patch = ""
-    if not record["stopped_early"]:
-        patch = subprocess.run(["bash", "-c", DIFF.format(repo=args.repo)], capture_output=True, text=True,
-                               check=False).stdout
+    patch = "" if record["stopped_early"] else capture_patch(args.repo)
     (args.out / f"{args.task}.patch").write_text(patch)
     print("SHORTSTOP_RESULT " + json.dumps({
         "task": args.task, "exit_status": exit_status(conversation), "steps": record["steps_run"],

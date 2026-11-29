@@ -50,6 +50,25 @@ def test_the_step_budget_covers_the_whole_run(tmp_path):
     assert len(plugin.run_steps(conversation)) == 4
 
 
+def test_a_patch_with_bytes_that_are_not_utf8_is_captured(tmp_path):
+    import subprocess
+
+    run_task = load_run_task()
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git = lambda *a: subprocess.run(["git", "-C", str(repo), *a], check=True, capture_output=True)
+    git("init", "-q")
+    git("config", "user.email", "test@example.com")
+    git("config", "user.name", "test")
+    (repo / "a.py").write_text("x = 1\n")
+    git("add", "a.py")
+    git("commit", "-q", "-m", "start")
+    (repo / "a.py").write_text("x = 2\n")
+    (repo / "latin1.txt").write_bytes("caf\xe9 \x8f\n".encode("latin-1"))  # not UTF-8
+    patch = run_task.capture_patch(str(repo))
+    assert "-x = 1" in patch and "+x = 2" in patch and "latin1.txt" in patch
+
+
 def test_a_run_that_ends_with_the_finish_tool_is_not_nudged(tmp_path):
     run_task = load_run_task()
     conversation, llm = start(tmp_path, script(2))
