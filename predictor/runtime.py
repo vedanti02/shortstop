@@ -49,8 +49,8 @@ moves every success prediction by one logit shift, chosen so that the mean step-
 those tasks equals the agent's solve rate on them. Use outcomes of earlier full runs of the same
 agent (other tasks than the batch are fine) and calibrate before the batch starts: the shift is
 then part of the predictor, so every run's estimate stays exactly unbiased. On Rishi's Qwen runs
-it cut compute from 84-170% to 49-65% of full runs, with coverage at 94-96%
-(predictor/tool_ab_check.py).
+(the v2 data of Nov 23) it cut compute from 84-171% to 47-69% of full runs, with coverage at
+94-96% (predictor/tool_ab_check.py).
 For a tool A/B test, give both arms the same shift (the baseline's) and the same seed, so their
 step-0 predictions and stopping draws match.
 

@@ -110,6 +110,7 @@ def write_eval_runs(src: Path, dst: Path, max_runs: int) -> dict[str, tuple[int,
     them with --max-runs. Returns each task's first run there: task -> (run number, outcome)."""
     first: dict[str, tuple[int, int]] = {}
     runs, key = 0, None
+    dst.parent.mkdir(parents=True, exist_ok=True)
     tmp = dst.with_name(dst.name + ".tmp")
     with gzip.open(src, "rt") as f, gzip.open(tmp, "wt") as out:
         for line in f:
@@ -168,12 +169,17 @@ def training_rows(feats: pd.DataFrame, test: set[str], k: int) -> tuple[pd.DataF
     return rows.drop(columns=["task"]), table
 
 
-def coderforge_rows(path: Path, test: set[str], table: pd.DataFrame, k: int) -> pd.DataFrame:
+def coderforge_rows(path: Path, test: set[str], table: pd.DataFrame, k: int, frac: float = 1.0) -> pd.DataFrame:
     """CoderForge's SWE-rebench and SWE-smith rows for the ablation, in the fold of their task's
     repository (a hash of the repository when Nebius has none). Run ids get a "cf:" prefix: the
-    same task can have a run "<task>@0" in both datasets, and they now share a fold label."""
+    same task can have a run "<task>@0" in both datasets, and they now share a fold label.
+    frac keeps that share of the runs, chosen by a hash of the run id."""
     cf = pd.read_pickle(path)
     cf = cf[~cf["agent"].astype(str).str.endswith("R2E_Gym")].copy()
+    if frac < 1:
+        run_id = cf["agent"].astype(str) + "/" + cf["task_id"].astype(str)
+        keep = run_id.map(lambda r: int(hashlib.sha1(r.encode()).hexdigest()[:8], 16) / 16**8 < frac)
+        cf = cf[keep.to_numpy()].copy()
     task = cf["task_id"].astype(str).map(base_task)
     cf = cf[~task.isin(test)].copy()
     repo = task[cf.index].map(repo_of)
@@ -215,7 +221,7 @@ def cmd_folds(args) -> None:
     rows, table = training_rows(feats, set(test), args.folds)
     del feats
     if args.coderforge:
-        cf = coderforge_rows(args.coderforge, set(test), table, args.folds)
+        cf = coderforge_rows(args.coderforge, set(test), table, args.folds, args.coderforge_frac)
         log.info("CoderForge ablation: %d rows (%d runs) added", len(cf), int((cf["k"] == 0).sum()))
         rows = pd.concat([rows, cf], ignore_index=True)
     check_split(rows, set(test))
@@ -279,6 +285,10 @@ def cmd_signal(args) -> None:
     from tool_ab_check import signal
 
     pred = pd.read_pickle(args.predictions)
+    added = pred["task_id"].astype(str).str.startswith("cf:")
+    if added.any():  # the CoderForge ablation trains on them; the check scores Nebius runs only
+        log.info("scoring Nebius runs only: %d CoderForge rows left out", int(added.sum()))
+        pred = pred[~added.to_numpy()]
     first = first_runs(pred)
     log.info("read %s: %d rows, %d runs; %d first runs", args.predictions, len(pred),
              pred.groupby(["agent", "task_id"]).ngroups, first.groupby(["agent", "task_id"]).ngroups)
@@ -301,7 +311,7 @@ def cmd_signal(args) -> None:
         rows.append({"data": "SWE-bench Verified, 37 held-out agents (reference)",
                      **variance_profile(pd.read_pickle(args.reference))})
     prof = pd.DataFrame(rows)
-    prof.to_csv(RESULTS / "openhands_variance_profile.csv", index=False)
+    prof.to_csv(RESULTS / f"{args.name}_variance_profile.csv", index=False)
     log.info("variance profile:\n%s", prof.round(3).to_string(index=False))
     share = prof.loc[0, "share_last_2"]
     log.info("proposal's gate (slide 6): %.1f%% of increment variance in the last two steps -> %s",
@@ -373,6 +383,7 @@ def main(argv=None) -> None:
     f.add_argument("--batches", type=int, default=2)
     f.add_argument("--folds", type=int, default=5)
     f.add_argument("--coderforge", type=Path, help="add CoderForge's feature rows (ablation)")
+    f.add_argument("--coderforge-frac", type=float, default=1.0, help="share of CoderForge runs to add")
     f.add_argument("--out", type=Path, default=Path("data/openhands_folds"))
     f.add_argument("--name", default="openhands_folds")
     s = sub.add_parser("signal", help="held-out prediction quality and the variance-profile test")

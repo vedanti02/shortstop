@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "coverage"))
 sys.path.insert(0, str(ROOT / "predictor"))
 
-import openhands_predictor as oh  # noqa: E402
+import openhands_predictor as oh
 
 REPOS = ["alpha__one", "beta__two", "gamma__three", "delta__four", "eps__five", "zeta__six"]
 
@@ -50,11 +50,12 @@ def test_the_test_set_is_vedantis(tmp_path):
     from shortstop import load_trajectories
 
     runs = converted_file(tmp_path / "all.jsonl.gz", np.random.default_rng(0))
-    first = oh.write_eval_runs(tmp_path / "all.jsonl.gz", tmp_path / "eval.jsonl.gz", 30)
-    with gzip.open(tmp_path / "eval.jsonl.gz", "rt") as f:
+    eval_file = tmp_path / "not_yet_made" / "eval.jsonl.gz"  # its folder is created
+    first = oh.write_eval_runs(tmp_path / "all.jsonl.gz", eval_file, 30)
+    with gzip.open(eval_file, "rt") as f:
         assert f.readlines() == [line for run in runs[:30] for line in run]
     chosen = oh.test_tasks(first, batch=4, batches=2)
-    picked = one_run_per_task(load_trajectories(tmp_path / "eval.jsonl.gz"), 4, 2)
+    picked = one_run_per_task(load_trajectories(eval_file), 4, 2)
     assert chosen == sorted({task for task, _ in picked})
     outcome_of = {json.loads(r[0])["task_id"]: json.loads(r[0])["outcome"] for r in runs[:30]}
     for task in chosen:  # each task's lowest run number and its outcome: what her batch rates average
@@ -80,7 +81,7 @@ def feature_rows(rng, runs_per_task: int = 3) -> pd.DataFrame:
 def test_no_test_task_reaches_training_and_folds_hold_whole_repositories():
     feats = feature_rows(np.random.default_rng(1))
     test = {"alpha__one-1", "alpha__one-2", "beta__two-3"}
-    rows, table = oh.training_rows(feats, test, k=3)
+    rows, _ = oh.training_rows(feats, test, k=3)
     task = rows["task_id"].map(oh.base_task)
     assert not set(task) & test
     assert len(rows) == (~feats["task_id"].map(oh.base_task).isin(test)).sum()  # nothing else dropped
@@ -177,6 +178,41 @@ def test_runtime_tables_without_task_features():
     t = task_tables(pd.DataFrame(), [], None, d)
     assert t == {"task_rate": {}, "default_task_rate": 0.5, "task_cost": {}, "default_task_cost": 0.0,
                  "task_features": False}
+
+
+def test_export_and_load_an_openhands_runtime(tmp_path, monkeypatch):
+    """export.py with the OpenHands options writes a runtime that loads and predicts, without the
+    task features, with the given kappa and gold tables."""
+    from export import export_runtime
+    from runtime import Runtime
+    from train_lgbm import GROUPS
+
+    rng = np.random.default_rng(0)
+    rows = []
+    for fold in range(1, 5):
+        for t in range(40):
+            for run in range(2):
+                y = float(rng.random() < 0.5)
+                for k in range(int(rng.integers(2, 5))):
+                    row = {c: float(rng.normal()) for c in GROUPS["gold_notask"]}
+                    row.update(k=float(k), agent=f"openhands-fold-{fold}", task_id=f"own__repo{fold}-{t}@{run}",
+                               next_cost=100.0, outcome=y, source="nebius")
+                    rows.append(row)
+    pd.DataFrame(rows).to_pickle(tmp_path / "features.pkl")
+    pd.DataFrame({"instance_id": ["own__repo1-0"], "repo": ["own/repo1"], "patch": ["diff --git a/x.py b/x.py\n+a\n"],
+                  "test_patch": [""], "FAIL_TO_PASS": ['["test_one_thing"]']}).to_parquet(tmp_path / "gold.parquet")
+    pd.DataFrame({"agent": [f"openhands-fold-{i}" for i in range(1, 5)], "rule": "+ predicted cost",
+                  "kappa": 0.2}).to_csv(tmp_path / "kappas.csv", index=False)
+    monkeypatch.chdir(tmp_path)  # export.py writes under data/predictor/runtime/ in the working directory
+    export_runtime(None, features=tmp_path / "features.pkl", name="oh_test", gold_meta=[str(tmp_path / "gold.parquet")],
+                   kappas=tmp_path / "kappas.csv", task_features=False, all_tasks=True)
+    rt = Runtime.load(tmp_path / "data" / "predictor" / "runtime" / "oh_test")
+    assert rt.meta["task_features"] is False and rt.meta["task_rate"] == {}
+    assert "task_rate" not in rt.meta["success_features"] and "task_cost" not in rt.meta["cost_features"]
+    assert rt.meta["kappa"] == 0.2 and rt.meta["training_agents"] == [f"openhands-fold-{i}" for i in range(1, 5)]
+    assert rt.gold["own__repo1-0"]["gold_lines"] == 1
+    f, r = rt.predict("own__repo1-0", rt.tracker("own__repo1-0"))
+    assert 0 < f < 1 and r >= 1
 
 
 def test_openhands_check_defaults_are_vedantis():
