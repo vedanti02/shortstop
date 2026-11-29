@@ -286,3 +286,51 @@ def test_retry_errors_reruns_runs_that_lost_their_sandbox_connection(tmp_path):
     ]}))
     (out / "preds.json").write_text(json.dumps({"t": {"instance_id": "t", "model_patch": "x"}}))
     assert run_arm.forget_errored_runs(out) == ["t"]
+
+
+def test_stop_points_the_arm_at_the_learned_predictor(tmp_path, monkeypatch):
+    from minisweagent.run.benchmarks import swebench
+    from shortstop_plugin.agent import StoppingAgentConfig
+
+    calls, loaded = {}, {}
+    monkeypatch.setattr(swebench, "main", lambda **kw: calls.update(kw))
+    monkeypatch.setattr(swebench, "ProgressTrackingAgent", swebench.ProgressTrackingAgent)
+    monkeypatch.setattr(swebench, "get_sb_environment", swebench.get_sb_environment)
+    monkeypatch.setattr(run_arm, "preload_stop_components", loaded.update)  # no models in the tests
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    task_file = tmp_path / "tasks.txt"
+    task_file.write_text("a__a-1\nb__b-2\n")
+    earlier = tmp_path / "baseline.json"
+    earlier.write_text('{"a__a-1": 1}')
+    out = tmp_path / "run" / "runs" / "search"
+    run_arm.main(["--arm", "search", "--tasks", str(task_file), "--slice", "0:2", "-o", str(out),
+                  "--stop", "--runtime", str(tmp_path / "models"), "--calibrate-from", str(earlier),
+                  "-c", "agent.step_limit=5"])
+
+    agent = StoppingAgentConfig(**{k: v for k, v in loaded["agent"].items()
+                                   if k in StoppingAgentConfig.model_fields})
+    assert agent.predictor == "plugin_adapter.predictor" and agent.stop_policy == "plugin_adapter.policy"
+    assert agent.stop_policy_kwargs == {}  # the policy uses the predictor's session
+    assert agent.predictor_kwargs == {
+        "runtime": str(tmp_path / "models"), "tasks_file": str(task_file.resolve()), "slice": "0:2",
+        "arm": "search", "log": str(tmp_path.resolve() / "run" / "live" / "search.decisions.jsonl"),
+        "calibrate_from": str(earlier.resolve()),
+    }
+    assert agent.seed == 0 and agent.step_limit == 5 and agent.setup_scripts == ["search"]
+    # The settings are saved with the runs, and -c overrides still come last.
+    assert calls["config_spec"][-2] == str(out / "stopping.yaml") and (out / "stopping.yaml").exists()
+    assert calls["config_spec"][-1] == "agent.step_limit=5"
+    assert any(p.endswith("predictor") for p in sys.path)
+
+
+def test_stopping_arms_differ_only_in_their_label_and_log(tmp_path):
+    configs = {arm: run_arm.stop_config(arm, tmp_path / "tasks.txt", "0:100", tmp_path / "runs" / arm,
+                                        tmp_path / "models", tmp_path / "baseline.json")["agent"]
+               for arm in ("baseline", "descriptions")}
+    a, b = configs["baseline"]["predictor_kwargs"], configs["descriptions"]["predictor_kwargs"]
+    assert {k for k in a if a[k] != b[k]} == {"arm", "log"}  # same tasks, models and calibration
+
+
+def test_calibration_needs_stop(tmp_path):
+    with pytest.raises(SystemExit):
+        run_arm.main(["--arm", "baseline", "--calibrate-from", str(tmp_path / "x.json")])

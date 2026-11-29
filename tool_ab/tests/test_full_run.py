@@ -83,3 +83,43 @@ def test_a_stale_report_is_never_used_when_evaluation_crashes(monkeypatch, tmp_p
     monkeypatch.setattr(full_run, "point_at_model_server", lambda: None)
     result = full_run.run_arm_job.local("search", "x", "0:1", 1)
     assert "FAILED" in result and "convert.py" not in ran and not stale.exists()
+
+
+def test_a_stopping_run_passes_the_predictor_settings_and_reports_with_the_monitor():
+    root = Path("/vol/stop")
+    run, retry, *_ = full_run.arm_commands("search", root, "0:100", 6, stop=True,
+                                           calibrate_from="tool_ab/calibration/qwen-baseline.json")
+    assert run[run.index("--runtime") + 1] == "/repo/data/predictor/runtime/all"
+    assert run[run.index("--calibrate-from") + 1] == "/repo/tool_ab/calibration/qwen-baseline.json"
+    assert "--stop" in run and retry == [*run, "--retry-errors"]
+    assert "--stop" not in full_run.arm_commands("search", root, "0:100", 6)[0]
+
+    report = full_run.stop_report_command(root, ["baseline", "search"])
+    assert report[:4] == ["python", "-I", "/repo/predictor/live_monitor.py", "report"]
+    assert report[report.index("--logs") + 1] == "/vol/stop/live"  # where run_arm.py --stop logs
+    assert report[report.index("--baseline") + 1] == "baseline"
+    assert "--baseline" not in full_run.stop_report_command(root, ["search"])
+
+
+@pytest.mark.filterwarnings("ignore:The orchestrate function is executing locally")
+def test_a_stopping_run_skips_the_full_run_analysis(monkeypatch, tmp_path):
+    monkeypatch.setattr(full_run, "VOLUME_ROOT", tmp_path)
+    ran = []
+    monkeypatch.setattr(full_run, "run_and_commit", lambda command, log: ran.append(command) or 0)
+    monkeypatch.setattr(full_run.run_arm_job, "starmap", lambda rows, **kw: [f"{r[0]}: done" for r in rows])
+    monkeypatch.setattr(full_run.runs_volume, "commit", lambda: None)
+    monkeypatch.setattr(full_run.runs_volume, "reload", lambda: None)
+    result = full_run.orchestrate.local("s", "0:5", ["baseline", "search"], 2, True, "tool_ab/c.json")
+    assert [c[2].rsplit("/", 1)[-1] for c in ran] == ["live_monitor.py"]
+    assert "stop report: done" in result and "analyze" not in result
+
+
+def test_the_calibration_file_must_be_inside_tool_ab(tmp_path):
+    assert full_run.check_calibration_path(None, stop=True) is None
+    with pytest.raises(SystemExit, match="needs --stop"):
+        full_run.check_calibration_path("tool_ab/configs/tasks.txt", stop=False)
+    with pytest.raises(SystemExit, match="does not exist"):
+        full_run.check_calibration_path("tool_ab/calibration/missing.json", stop=True)
+    with pytest.raises(SystemExit, match="inside tool_ab"):
+        full_run.check_calibration_path("README.md", stop=True)
+    assert full_run.check_calibration_path("tool_ab/configs/tasks.txt", stop=True) == "tool_ab/configs/tasks.txt"
