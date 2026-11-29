@@ -177,6 +177,42 @@ Stand-in predictor, leave-one-agent-out, 37 agents. Full tables are in `results/
 
 ![Headline figure](results/headline_loao.png)
 
+### With the LightGBM predictor
+
+The same experiment with Deepika's gold-feature LightGBM predictions, each agent scored by
+models that never saw it (`results/results_loao_lgbm.csv`, `results/results_temporal_lgbm.csv`):
+
+```bash
+python predictor/train_lgbm.py --features gold --split loao        # or --split temporal
+python predictor/export.py coverage --split loao
+python coverage/experiments.py --data data/predictor/for_coverage --split loao --tag _lgbm
+python coverage/plots.py --split loao --tag _lgbm --predictor "LightGBM predictor, held-out agents"
+```
+
+Leave-one-agent-out, 37 agents:
+
+| Method | Compute used | Mean coverage | Worst agent | Mean abs. bias |
+| --- | --- | --- | --- | --- |
+| Full runs | 100% | 94.9% | 93.7% | 0.0 pts |
+| Deterministic 0.02/0.98 | 79% | 94.6% | 90.3% | 0.2 pts |
+| Deterministic 0.05/0.95 | 60% | 88.2% | 0.3% | 1.2 pts |
+| Deterministic 0.1/0.9 | 40% | 69.2% | 0.0% | 3.7 pts |
+| Deterministic 0.2/0.8 | 19% | 49.1% | 0.0% | 6.8 pts |
+| Randomized, tracking (5 settings) | 13% to 71% | 94.8% to 95.0% | 93.4% | 0.1 pts |
+
+- **The finding holds with the better predictor.** Deterministic stopping still loses coverage
+  as soon as it saves compute: 9 of 37 agents fall below 90% coverage at 0.05/0.95 and 23 of 37
+  at 0.1/0.9.
+- **The randomized estimators stay at 95%**: mean coverage is 94.8% to 95.0% for every
+  randomized method on the leave-one-agent-out split and 94.8% to 95.1% on the temporal split;
+  the worst single agent is 93.2% and 93.5%.
+- **Compute for a fixed interval width**: tracking with kappa = 0.5 needs a median of 49% of
+  full-run compute (59% on the temporal split, 31 agents), against 55% and 63% with the stand-in.
+  It is still worse than full runs for the two weakest agents (26% and 9% resolve rate, at 1.3x
+  and 3.8x).
+
+![Headline figure, LightGBM predictor](results/headline_loao_lgbm.png)
+
 ## Follow-up checks
 
 **Smaller task sets.** With 100 tasks per replicate (`experiments.py --tasks 100`), the
