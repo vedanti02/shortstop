@@ -949,6 +949,9 @@ Compute for the reported width, relative to full runs (coverage), 1,000 resample
   added to the first guess it moves AUC from 0.701 to 0.709, only for tasks whose repository
   has other training tasks: 436 of the 1,000 test tasks. Worth about half a point of compute,
   so it was not added to the runtime.
+- **Averaging three training seeds barely helps here:** on the ten held-out batches `standard`
+  goes from 86.5% to 86.4% (on Verified it gave about 1%), so the runtime keeps one seed
+  (`results/openhands_cv_designs_ens3.csv`).
 
 **How it was trained and tested** (`openhands_predictor.py`, whose docstring has the commands):
 
@@ -977,7 +980,10 @@ data/predictor/runtime/openhands` (its `meta.json` lists the gold tables it need
 are characters / 4; the plug-in counts characters the same way (the model's text and tool
 arguments, tool results, the task and the system prompt), and with that setting the predictor
 sees those estimates while the saved steps keep the SDK's real counts
-(`openhands_plugin/tests/test_oh_predictor_tokens.py`). Caveats: one model (Qwen3-Coder-480B)
+(`openhands_plugin/tests/test_oh_predictor_tokens.py`). Rehearsed through the real SDK with a
+scripted model that makes terminal and file-editor calls: every prediction and reach probability
+equals `runtime.py`'s on the estimated steps (`openhands_plugin/tests/test_oh_openhands_runtime.py`,
+skipped without the exported models). Caveats: one model (Qwen3-Coder-480B)
 on OpenHands 0.54 runs, while the plug-in uses the OpenHands SDK 1.64.1, whose prompts differ;
 and this is a replay of logged runs, not a live evaluation.
 
