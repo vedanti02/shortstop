@@ -6,6 +6,13 @@ listed; the finite-sample statement in Section 3 is a heuristic and is labelled 
 The file was revised on Nov 20 after a first outside review. It still needs a reader who
 checks each step.
 
+The estimator is the randomized-truncation ("Russian roulette") estimator of McLeish (2011,
+"A general method for debiasing a Monte Carlo estimator") and Rhee and Glynn (2015, "Unbiased
+estimation with square root convergence for SDE models", Operations Research 63(5)), applied
+to the sequence of predictions inside one agent run. Lemmas 1 and 2 are the standard
+unbiasedness and variance results in this notation; the stopping policy of Theorem 1, with
+per-step costs and a floor, is derived here.
+
 ## 1. Setup
 
 One run of an agent on one task has steps $k = 1, \dots, T$, a final outcome

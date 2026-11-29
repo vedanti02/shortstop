@@ -40,10 +40,10 @@ def test_sample_stop_step_bounds():
 
 def test_load_trajectories(tmp_path):
     rows = [
-        dict(task_id="t1", agent="a", step=2, tokens_in=5, tokens_out=1,
-             action="x", observation="y", outcome=1),
-        dict(task_id="t1", agent="a", step=1, tokens_in=4, tokens_out=1,
-             action="x", observation="y", outcome=1),
+        {"task_id": "t1", "agent": "a", "step": 2, "tokens_in": 5, "tokens_out": 1,
+         "action": "x", "observation": "y", "outcome": 1},
+        {"task_id": "t1", "agent": "a", "step": 1, "tokens_in": 4, "tokens_out": 1,
+         "action": "x", "observation": "y", "outcome": 1},
     ]
     path = tmp_path / "runs.jsonl"
     path.write_text("\n".join(json.dumps(r) for r in rows))
