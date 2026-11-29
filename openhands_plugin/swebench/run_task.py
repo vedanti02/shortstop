@@ -30,6 +30,33 @@ from openhands.sdk import LLM, Agent, Conversation, Tool
 from openhands.tools.file_editor import FileEditorTool
 from openhands.tools.terminal import TerminalTool
 from shortstop_openhands import exit_status, save_run, shortstop_record, with_shortstop
+from shortstop_openhands.agent import run_steps
+
+# A reply without a tool call ends an SDK conversation. OpenHands' own SWE-bench evaluation answers
+# one with a message asking the agent to go on, and 91% of Nebius's OpenHands runs (the training
+# data of predictor/runtime/openhands) end with the finish tool; without the nudge a live run can
+# stop at a text reply, with an empty patch. Up to MAX_NUDGES, within the step budget.
+NUDGE = ("Please continue working on the task on whatever approach you think is suitable. When the fix is "
+         "in place, call the finish tool. IMPORTANT: you should never ask for human help.")
+MAX_NUDGES = 3
+FINISH_COMMAND = "COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT"  # how the plug-in renders the finish tool
+
+
+def run_with_nudges(conversation, max_iterations: int, max_nudges: int = MAX_NUDGES) -> int:
+    """conversation.run(), then a nudge and another run each time the agent ended on a reply
+    without a tool call (not stopped early, not at the finish tool, steps left). Returns the
+    number of nudges sent. The step budget covers the whole run, nudges included."""
+    conversation.run()
+    nudges = 0
+    while nudges < max_nudges and exit_status(conversation) == "Finished":
+        steps = run_steps(conversation)
+        if not steps or FINISH_COMMAND in steps[-1]["action"] or len(steps) >= max_iterations:
+            break
+        conversation.max_iteration_per_run = max_iterations - len(steps)
+        conversation.send_message(NUDGE)
+        nudges += 1
+        conversation.run()
+    return nudges
 
 PROMPT = """You are working in the git repository at {repo}. Fix the issue described below by
 editing the repository's source files. Do not edit or add tests. Use the terminal to look
@@ -86,9 +113,9 @@ def main() -> None:
     conversation = Conversation(agent=agent, workspace=args.repo, visualizer=None,
                                 max_iteration_per_run=args.max_iterations)
     conversation.send_message(PROMPT.format(repo=args.repo, problem=args.problem_file.read_text()))
-    error = None
+    error, nudges = None, 0
     try:
-        conversation.run()
+        nudges = run_with_nudges(conversation, args.max_iterations)
     except Exception:  # noqa: BLE001 -- how the run ended is saved either way
         error = traceback.format_exc()[-2000:]
     save_run(conversation, args.out)
@@ -100,7 +127,8 @@ def main() -> None:
     (args.out / f"{args.task}.patch").write_text(patch)
     print("SHORTSTOP_RESULT " + json.dumps({
         "task": args.task, "exit_status": exit_status(conversation), "steps": record["steps_run"],
-        "stopped_early": record["stopped_early"], "patch_chars": len(patch), "error": error}), flush=True)
+        "stopped_early": record["stopped_early"], "patch_chars": len(patch), "nudges": nudges,
+        "error": error}), flush=True)
     os._exit(0)  # the SDK's terminal threads can keep the interpreter alive
 
 
