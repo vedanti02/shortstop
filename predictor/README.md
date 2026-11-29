@@ -981,6 +981,14 @@ sees those estimates while the saved steps keep the SDK's real counts
 on OpenHands 0.54 runs, while the plug-in uses the OpenHands SDK 1.64.1, whose prompts differ;
 and this is a replay of logged runs, not a live evaluation.
 
+**Live runs on SWE-bench Verified are an open choice.** Vedanti's runner
+(`openhands_plugin/swebench/`) runs Qwen3-Coder with OpenHands on Verified tasks, with the
+Verified-trained models. Those know each Verified task's solve rate among the 37 agents, the
+strongest first-guess signal, but read OpenHands steps wrongly; the OpenHands-trained models read
+the steps right but have never seen a Verified repository (the converter drops them). Which is
+cheaper there is not known yet. Its `--mode full` runs record complete runs, which can be replayed
+through both runtimes (as `openhands_check.py` does) before choosing one for `--mode stop`.
+
 ## How we got here
 
 The sections below are the detailed record behind the results above, roughly in the order the
