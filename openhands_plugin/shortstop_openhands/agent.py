@@ -75,6 +75,7 @@ class _Run:
     tracker: StepTracker = field(default_factory=StepTracker)
     events_read: int = 0
     last_error: str | None = None
+    predictor_tokens: str = "logged"  # what the predictor's steps carry: "logged" or "estimated"
 
     def read_events(self, state: ConversationState) -> None:
         """Feed the tracker the events added since the last call."""
@@ -122,9 +123,13 @@ class StoppingAgent(Agent):
             raise RuntimeError("StoppingAgent has no stop controller: build it with with_shortstop()")
         return self._shortstop
 
-    def _steps(self, conversation) -> list[dict]:
+    def _steps(self, conversation, for_predictor: bool = False) -> list[dict]:
         run = self._run_state()
         run.read_events(conversation.state)
+        if for_predictor and run.predictor_tokens == "estimated":
+            # characters / 4, as the OpenHands training data counts tokens (the datasets log
+            # none; predictor/convert_openhands.py); the saved steps keep the logged counts
+            return run.tracker.steps(())
         usages = [(u.response_id, u.prompt_tokens, u.completion_tokens)
                   for u in _ledger(conversation).token_usages]
         return run.tracker.steps(usages)
@@ -139,7 +144,7 @@ class StoppingAgent(Agent):
                 # step runs them and returns without a model call, so there is nothing to decide.
                 if ConversationState.get_unmatched_actions(state.active_branch()):
                     return True
-                if controller.decide(self._steps(conversation)):
+                if controller.decide(self._steps(conversation, for_predictor=True)):
                     return True
             state.transition(ConversationExecutionStatus.PAUSED, "stopped early by shortstop")
             return False
@@ -156,20 +161,26 @@ class StoppingAgent(Agent):
 def with_shortstop(agent: Agent, *, instance_id: str, seed: int | None = None,
                    predictor: str = DEFAULT_PREDICTOR, predictor_kwargs: dict | None = None,
                    stop_policy: str = DEFAULT_STOP_POLICY, stop_policy_kwargs: dict | None = None,
-                   agent_name: str = "openhands") -> StoppingAgent:
+                   agent_name: str = "openhands", predictor_tokens: str = "logged") -> StoppingAgent:
     """A copy of `agent` (same model, tools and settings) that may stop early.
 
     Use one per task run: the copy holds that run's draw and record. The predictor and the
     policy are dotted paths to factories, called once per (path, kwargs) in the process. With
     a seed, the draw depends only on (seed, instance_id).
+
+    predictor_tokens: the token counts in the steps the predictor sees. "logged" (the SDK's
+    counts) or "estimated" (characters / 4, as the OpenHands training data counts them: use it
+    with predictor/runtime's OpenHands-trained models). Saved steps always keep the logged counts.
     """
     if type(agent) not in (Agent, StoppingAgent):
         raise TypeError(f"with_shortstop needs an openhands.sdk Agent, got {type(agent).__name__}")
+    if predictor_tokens not in ("logged", "estimated"):
+        raise ValueError(f"predictor_tokens must be 'logged' or 'estimated', not {predictor_tokens!r}")
     stopping = StoppingAgent(**{name: getattr(agent, name) for name in Agent.model_fields})
     stopping._shortstop = _Run(StopController(
         instance_id, seed=seed, predictor=predictor, predictor_kwargs=predictor_kwargs,
         stop_policy=stop_policy, stop_policy_kwargs=stop_policy_kwargs, agent_name=agent_name,
-    ))
+    ), predictor_tokens=predictor_tokens)
     return stopping
 
 

@@ -36,6 +36,11 @@ numbers drop to 50.8%, 47.1%, 44.7% and 42.7%.
   `balanced-unproven`.
 - **A/B hints.** In a tool A/B test, the reference version's per-task results improve the
   variant's predictions: 16 to 31% less compute on real one-change pairs.
+- **An OpenHands-trained predictor.** The Verified-trained models cost 111 to 126% of full runs
+  on logged OpenHands runs (Vedanti's check). Trained on other OpenHands tasks instead, held out
+  by repository, they cost 88 to 90% on the same tasks, with valid error bars. The saving is
+  small because OpenHands outcomes are decided at the last step (the proposal's test: 90% of the
+  increment variance there).
 
 **What did not:** richer features inside the run, training on the variance objective (the theory
 note shows it cannot win), learning the agent's strength during the evaluation (it ties
@@ -66,6 +71,7 @@ needs a second reader, and very weak agents are still expensive. See
 - [Balanced stopping decisions and the three designs](#balanced-stopping-decisions-and-the-three-designs): main result 2
 - [A second benchmark: the SWE-rebench leaderboard](#a-second-benchmark-the-swe-rebench-leaderboard): everything repeated on a second benchmark
 - [A third check: logged OpenHands runs](#a-third-check-logged-openhands-runs-the-predictor-does-not-transfer): the predictor does not transfer to OpenHands
+- [An OpenHands-trained predictor](#an-openhands-trained-predictor-early-stopping-pays-again-modestly): trained on OpenHands runs, early stopping costs 88 to 90% of full runs there
 - [How we got here](#how-we-got-here): the detailed record: checks, deep dive, literature, theory
 - [What this does not show yet](#what-this-does-not-show-yet): limits and open work
 
@@ -511,6 +517,25 @@ python predictor/step_features.py --data data/openhands \
     --out data/openhands/features_rich.pkl --workers 1      # about 10 minutes
 ```
 
+**6. The OpenHands-trained predictor** (each step 1 to 3 minutes)
+
+```bash
+python predictor/openhands_predictor.py folds         # Vedanti's test file, training folds by repository
+python predictor/train_lgbm.py --data data/openhands_folds --features gold_notask --split loao \
+    --all-tasks --out data/predictor/openhands
+python predictor/openhands_predictor.py signal        # held-out quality, the proposal's variance-profile test
+python predictor/cost_aware.py --features data/openhands_folds/features_rich.pkl \
+    --predictions data/predictor/openhands/predictions_gold_notask_loao.pkl \
+    --name openhands_cost_aware --no-task-features
+python predictor/openhands_predictor.py designs       # ten held-out batches of 500 tasks
+python predictor/export.py runtime --features data/openhands_folds/features_rich.pkl --name openhands \
+    --all-tasks --no-task-features --kappas predictor/results/openhands_cost_aware.csv \
+    --gold-meta data/meta/swebench_verified.parquet data/meta/swerebench_gold.parquet
+python -I predictor/openhands_check.py --runtime data/predictor/runtime/openhands \
+    --runs data/openhands/nebius_eval12k.jsonl.gz --name openhands_trained \
+    --kappas predictor/results/openhands_cost_aware.csv
+```
+
 The other scripts (the checks, the deep dive, the agent-adaptive predictor) give their command
 at the top of the file.
 
@@ -520,6 +545,8 @@ at the top of the file.
 | --- | --- |
 | **Data** | |
 | `convert_openhands.py` | Nebius / CoderForge OpenHands runs into the shared step format |
+| `openhands_check.py` | Vedanti's check: logged OpenHands runs through a runtime's models (`--runtime`), on her two batches of 500 tasks |
+| `openhands_predictor.py` | The OpenHands-trained predictor: her test file, training folds by repository, held-out quality and the variance-profile test, held-out batch simulations |
 | `convert_rebench_lb.py` | SWE-rebench leaderboard runs (36 configurations, 5 runs per task) into the shared format |
 | `step_features.py` | One row per step: Vedanti's counts (identical values), plus *process* features (last test result, steps since the last edit, reproduction scripts, repeated commands, format errors) and *gold* features (has the agent viewed or edited the files the reference patch touches, has it run the tests that must pass) |
 | **Predictors** | |
@@ -874,6 +901,85 @@ Compute for the reported width, relative to full runs (coverage), 1,000 resample
 - **What it means for the OpenHands plug-in:** the score is unbiased, but to save compute it
   needs a predictor trained on OpenHands runs. The converted Nebius and CoderForge runs
   (about 316K) are the data for that.
+
+## An OpenHands-trained predictor (early stopping pays again, modestly)
+
+The same models, trained on OpenHands runs instead of mini-swe-agent runs: the other Nebius
+tasks (same model, scaffold and task family as the test), held out by task and by repository.
+`openhands_check.py` then checks them on exactly the tasks above.
+
+Compute for the reported width, relative to full runs (coverage), 1,000 resampled replicates:
+
+| | Batch 0 (44% solved) | Batch 1 (52% solved) | 10 held-out batches of 500 (geometric mean) |
+| --- | --- | --- | --- |
+| Verified-trained, `standard` (the table above) | 126% (96%) | 115% (96%) | |
+| **OpenHands-trained, `standard`** | **88% (96%)** | **90% (96%)** | **86.5% (95%)**, worst 90.7% |
+| OpenHands-trained, tracking | 89% (95%) | 92% (94%) | 87.6% (95%) |
+| OpenHands-trained, `balanced` | 95% (94%) | 96% (96%) | 92.5% (95%) |
+| OpenHands-trained, `standard`, cross-fit calibration | 92% (96%) | 90% (95%) | 86.8% (95%) |
+
+| Prediction quality | First-guess AUC | Brier score: first guess → 75% of the run |
+| --- | --- | --- |
+| Verified-trained, the two batches | 0.66, 0.65 | 0.25 → 0.34, 0.24 → 0.30 (worse) |
+| OpenHands-trained, the two batches | 0.70, 0.68 | 0.22 → 0.21, 0.23 → 0.20 (better) |
+| OpenHands-trained, 5 held-out folds | 0.66 to 0.72 | 0.21–0.23 → 0.20–0.21 |
+
+- **Below full runs, with valid error bars.** Both batches drop below 100%, and so do all ten
+  held-out batches; coverage stays at 94 to 96% and the bias at most 0.005.
+- **The features mean the same thing again.** Trained on OpenHands runs, the prediction gets
+  better as a run goes on instead of worse, and it ranks tasks a little better from the start.
+- **The saving is modest, and the proposal's go/no-go test says why.** With f_T = Y, 90% of
+  the squared size of a run's increments falls on its last step (`results/openhands_cv_variance_profile.csv`;
+  SWE-bench Verified: 74%), above the proposal's 70% line: the outcome is decided when the
+  hidden tests run. Nearly all of the saving comes from the decision before the first step,
+  so the tuned κ is small (0.161 for `standard`; tracking's is at the bottom of the grid), and
+  balanced stopping, which pays when many runs start, does worse here.
+- **No calibration needed.** Trained on the same model's runs, the mean prediction is close to
+  the solve rate as trained; a cross-fit shift does not help.
+- **No task solve rate.** With one model the task's solve rate among other agents is undefined,
+  so the first guess knows the task only by its gold patch (size, files, tests to flip). That
+  guess carries most of the cost (deep dive, section 1), so a task signal is the lever left.
+- **CoderForge as extra training data does not help.** Adding 30% of its SWE-rebench and
+  SWE-smith runs (`folds --coderforge`, same folds, scored on the same held-out Nebius runs):
+  first-guess AUC 0.705 against 0.703, AUC halfway through 0.729 against 0.729, and a worse
+  first-guess Brier score (0.222 against 0.219), because CoderForge's higher solve rate pushes
+  the predictions up (`results/openhands_cv_cf_signal.csv`).
+- **A repository-level solve rate is too weak to build.** On the training tasks, a
+  repository's solve rate on its other tasks predicts a task's first run with AUC 0.60, and
+  added to the first guess it moves AUC from 0.701 to 0.709, only for tasks whose repository
+  has other training tasks: 436 of the 1,000 test tasks. Worth about half a point of compute,
+  so it was not added to the runtime.
+
+**How it was trained and tested** (`openhands_predictor.py`, whose docstring has the commands):
+
+- **The test set is Vedanti's.** `openhands_predictor.py folds` copies the first 12,000 runs of
+  the full Nebius conversion into `data/openhands/nebius_eval12k.jsonl.gz` (her
+  `convert_openhands.py nebius --max-runs 12000` would overwrite the full file) and picks the
+  same 1,000 tasks: the batch solve rates are hers (0.436, 0.520), and her check with the
+  Verified-trained models reproduces her results (signal file byte for byte, designs to 1e-11).
+- **Training data: the other 5,306 Nebius tasks** (55,953 runs, 3.6M steps); no run of a test
+  task. CoderForge is left out of the main model: it is the same model, but on the 4,044 tasks
+  both datasets share it solves 71.0% against Nebius's 48.9%, so it is a different setup.
+- **Five folds by repository** (about 1,050 tasks and 305 repositories each), because 564 of
+  the 1,000 test tasks come from repositories with no training task. Each fold is labelled as an
+  agent, so `train_lgbm.py` and `cost_aware.py` hold out a fold the way they hold out an agent,
+  and κ is tuned on the other folds.
+- **Features:** the 37 gold-group features without the task solve rate (`--features
+  gold_notask`). Recomputing features with today's `step_features.py` reproduces the stored files
+  exactly (300 Nebius and 446 CoderForge runs, all 39 columns), and the batch predictions equal
+  the runtime's (largest gap 0).
+- Each step takes 1 to 3 minutes on a laptop. Logs are in `data/predictor/openhands/logs/`,
+  with one line per step in `progress.md`.
+
+**Using it with the OpenHands plug-in:** give the adapter `runtime:
+data/predictor/runtime/openhands` (its `meta.json` lists the gold tables it needs) and give
+`with_shortstop` `predictor_tokens="estimated"`. The training data logs no tokens, so its counts
+are characters / 4; the plug-in counts characters the same way (the model's text and tool
+arguments, tool results, the task and the system prompt), and with that setting the predictor
+sees those estimates while the saved steps keep the SDK's real counts
+(`openhands_plugin/tests/test_oh_predictor_tokens.py`). Caveats: one model (Qwen3-Coder-480B)
+on OpenHands 0.54 runs, while the plug-in uses the OpenHands SDK 1.64.1, whose prompts differ;
+and this is a replay of logged runs, not a live evaluation.
 
 ## How we got here
 

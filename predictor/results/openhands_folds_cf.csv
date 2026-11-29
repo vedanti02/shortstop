@@ -1,0 +1,17 @@
+agent,source,tasks,runs,solve_rate,repositories,rows
+openhands-fold-1,coderforge_SWE_Rebench,1694,4338,0.5781466364860535,303,282890.0
+openhands-fold-1,coderforge_SWE_Smith,3636,5770,0.5417677760124207,303,297547.0
+openhands-fold-1,nebius_openhands_qwen3-coder-480b,1109,11191,0.46474847197532654,303,737544.0
+openhands-fold-2,coderforge_SWE_Rebench,1729,4403,0.5936861038208008,307,265522.0
+openhands-fold-2,coderforge_SWE_Smith,6112,9720,0.6422839760780334,307,482616.0
+openhands-fold-2,nebius_openhands_qwen3-coder-480b,1047,11191,0.5158609747886658,307,702522.0
+openhands-fold-3,coderforge_SWE_Rebench,1381,3471,0.5666954517364502,307,219406.0
+openhands-fold-3,coderforge_SWE_Smith,4116,6558,0.4984751343727112,307,365696.0
+openhands-fold-3,nebius_openhands_qwen3-coder-480b,1035,11190,0.48739945888519287,307,727894.0
+openhands-fold-4,coderforge_SWE_Rebench,1488,3854,0.5692786574363708,308,240543.0
+openhands-fold-4,coderforge_SWE_Smith,6425,10188,0.7148606181144714,308,563482.0
+openhands-fold-4,nebius_openhands_qwen3-coder-480b,1052,11191,0.46376553177833557,308,728450.0
+openhands-fold-5,coderforge_SWE_Rebench,1560,3910,0.5572890043258667,308,248967.0
+openhands-fold-5,coderforge_SWE_Smith,7424,11684,0.5694111585617065,308,632789.0
+openhands-fold-5,nebius_openhands_qwen3-coder-480b,1063,11190,0.46639856696128845,308,718257.0
+test (Vedanti's batches),nebius,1000,1000,0.478,365,

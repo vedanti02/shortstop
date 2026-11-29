@@ -62,6 +62,7 @@ that run's random draw and record.
 | `predictor`, `predictor_kwargs` | `shortstop.predictor.constant_predictor`, `{"p": 0.5}` | Dotted path to a factory, and its keyword arguments |
 | `stop_policy`, `stop_policy_kwargs` | `shortstop_openhands.policies.never_stop`, `{}` | Same. `never_stop`, `constant(p)` and `tracking(kappa, floor)` are included |
 | `agent_name` | `"openhands"` | The `agent` field of the steps handed to the predictor |
+| `predictor_tokens` | `"logged"` | Token counts in the steps the predictor sees: the SDK's (`"logged"`) or characters / 4 (`"estimated"`), as the OpenHands training data counts them. Saved steps always keep the logged counts |
 
 With the defaults nothing is ever stopped, so you can add the wrapper first and check that
 your runs are unchanged.
@@ -226,8 +227,25 @@ agent = with_shortstop(
 PYTHONPATH=predictor python your_runner.py
 ```
 
+For OpenHands runs, use the models trained on OpenHands runs ("An OpenHands-trained predictor"
+in `predictor/README.md`): on logged OpenHands runs they cost 88 to 90% of full runs, where
+the models above cost 111 to 126%. They were trained on token counts estimated as characters /
+4, so let the predictor see the same:
+
+```python
+agent = with_shortstop(
+    agent, instance_id=task_id, seed=0, agent_name="openhands-baseline",
+    predictor="plugin_adapter.predictor",
+    predictor_kwargs={"runtime": "data/predictor/runtime/openhands", "tasks": task_ids, ...},
+    stop_policy="plugin_adapter.policy",
+    predictor_tokens="estimated",               # characters / 4, as in the training data
+)
+```
+
 It needs numpy, pandas, scipy, lightgbm and pyarrow, the model folder made by
-`predictor/export.py runtime`, and `data/meta/swebench_verified.parquet`. The factories are
+`predictor/export.py runtime`, and the gold patch tables its `meta.json` lists
+(`data/meta/swebench_verified.parquet`, plus `data/meta/swerebench_gold.parquet` for the
+OpenHands-trained models). The factories are
 called once per process for each distinct `(path, kwargs)`, so every task in the batch must
 pass identical `predictor_kwargs`, and the callables are shared across threads.
 
