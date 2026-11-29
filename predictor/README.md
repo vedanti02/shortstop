@@ -995,13 +995,25 @@ skipped without the exported models). Caveats: one model (Qwen3-Coder-480B)
 on OpenHands 0.54 runs, while the plug-in uses the OpenHands SDK 1.64.1, whose prompts differ;
 and this is a replay of logged runs, not a live evaluation.
 
-**Live runs on SWE-bench Verified are an open choice.** Vedanti's runner
-(`openhands_plugin/swebench/`) runs Qwen3-Coder with OpenHands on Verified tasks, with the
-Verified-trained models. Those know each Verified task's solve rate among the 37 agents, the
-strongest first-guess signal, but read OpenHands steps wrongly; the OpenHands-trained models read
-the steps right but have never seen a Verified repository (the converter drops them). Which is
-cheaper there is not known yet. Its `--mode full` runs record complete runs, which can be replayed
-through both runtimes (as `openhands_check.py` does) before choosing one for `--mode stop`:
+**Live runs on SWE-bench Verified (Nov 29): the Verified-trained models win there.** We ran
+Qwen3-Coder-30B with OpenHands on 100 Verified tasks with the stopping rule in the loop
+(`results/live_openhands_verified.md`, about $11 of Modal compute).
+
+- **Full runs:** 54 of 100 resolved. Every run ended with the finish tool, and the peak prompt
+  was 70K tokens, inside the 128K window.
+- **Replay:** the Verified-trained models need 44–50% of full-run compute with 92–95% coverage.
+  The OpenHands-trained models need 73–82%. The Verified-trained models know each task's solve
+  rate among the 37 agents (first-guess AUC 0.88–0.93 against 0.70–0.82), and that outweighs
+  their misreading of OpenHands steps. On SWE-rebench tasks, where they lack that signal, they
+  cost 111–126%.
+- **Live stop runs:** every 95% interval contained the full-run rate, with 4–8% of the
+  full-run tokens:
+  - 0.647 (0.506–0.788) against 0.560, calibrated on the same tasks' earlier runs;
+  - 0.192 (−0.26–0.64) and 0.552 (−0.01–1.11) against 0.520, calibrated on other tasks, where
+    the intervals are wide at these budgets.
+
+The steps below repeat it. `--mode full` runs record complete runs, which are replayed through
+both runtimes (as `openhands_check.py` does) before choosing one for `--mode stop`:
 
 ```bash
 # 1. full runs (the default models are asked at every step but never stop a run), then grading
