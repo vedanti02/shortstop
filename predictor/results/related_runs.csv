@@ -1,0 +1,106 @@
+scored run,variant,kind,draw,compute,coverage,AUC at 0%
+second baseline run,nothing (recalibrated only),nothing,0,0.9202729798448006,0.902,0.6564171122994652
+second baseline run,37 earlier agents,37 earlier agents,0,0.5914316195741155,0.94,0.8609625668449198
+second baseline run,earlier run: baseline,earlier run: rerun,0,0.6351785645414225,0.943,0.8197415329768272
+second baseline run,earlier run: descriptions,earlier run: ablation,0,0.7078205662670654,0.933,0.7725044563279857
+second baseline run,earlier run: search,earlier run: ablation,0,0.5407823169907162,0.936,0.8665329768270945
+second baseline run,earlier run: compressed,earlier run: ablation,0,0.8766003422201482,0.942,0.697192513368984
+second baseline run,1 earlier agent,1 earlier agent,0,0.7293963738484652,0.937,0.7366310160427807
+second baseline run,3 earlier agents,3 earlier agents,0,0.6855702437187411,0.94,0.8230837789661319
+second baseline run,earlier run: baseline + 3 earlier agents,earlier run + 3 earlier agents,0,0.6270526492191733,0.951,0.8371212121212122
+second baseline run,1 earlier agent,1 earlier agent,1,0.6904842591708369,0.941,0.8094919786096256
+second baseline run,3 earlier agents,3 earlier agents,1,0.6485455861587882,0.938,0.8065953654188949
+second baseline run,earlier run: baseline + 3 earlier agents,earlier run + 3 earlier agents,1,0.5775704225623002,0.943,0.8313279857397504
+second baseline run,1 earlier agent,1 earlier agent,2,0.8582247515191714,0.928,0.7056595365418894
+second baseline run,3 earlier agents,3 earlier agents,2,0.6569349875419896,0.944,0.7943404634581106
+second baseline run,earlier run: baseline + 3 earlier agents,earlier run + 3 earlier agents,2,0.585214097008965,0.936,0.8279857397504456
+second baseline run,1 earlier agent,1 earlier agent,3,0.8286647361043585,0.94,0.7315062388591801
+second baseline run,3 earlier agents,3 earlier agents,3,0.644278519913026,0.956,0.8250891265597147
+second baseline run,earlier run: baseline + 3 earlier agents,earlier run + 3 earlier agents,3,0.5756419761978526,0.95,0.8400178253119429
+second baseline run,1 earlier agent,1 earlier agent,4,0.7894213745521125,0.93,0.7168003565062389
+second baseline run,3 earlier agents,3 earlier agents,4,0.6667494329802995,0.94,0.8123885918003564
+second baseline run,earlier run: baseline + 3 earlier agents,earlier run + 3 earlier agents,4,0.6093376483612818,0.932,0.8304367201426024
+baseline,nothing (recalibrated only),nothing,0,0.9751426351160025,0.948,0.5344682639764606
+baseline,37 earlier agents,37 earlier agents,0,0.39790597185506976,0.961,0.9298024379991593
+baseline,earlier run: second baseline run,earlier run: rerun,0,0.7752022150597074,0.95,0.7250945775535939
+baseline,earlier run: descriptions,earlier run: ablation,0,0.7832721065238256,0.94,0.7103825136612022
+baseline,earlier run: search,earlier run: ablation,0,0.6461017843125975,0.953,0.7984447246742328
+baseline,earlier run: compressed,earlier run: ablation,0,0.5945950632702767,0.931,0.8047498949138294
+baseline,1 earlier agent,1 earlier agent,0,0.6737403065598917,0.947,0.6969314838167298
+baseline,3 earlier agents,3 earlier agents,0,0.6108924441970501,0.953,0.823245060949979
+baseline,earlier run: second baseline run + 3 earlier agents,earlier run + 3 earlier agents,0,0.5949339490383013,0.953,0.8545607398066415
+baseline,1 earlier agent,1 earlier agent,1,0.7139270148413467,0.955,0.7423287095418243
+baseline,3 earlier agents,3 earlier agents,1,0.5816230463064912,0.947,0.7812105926860025
+baseline,earlier run: second baseline run + 3 earlier agents,earlier run + 3 earlier agents,1,0.5259291535447921,0.954,0.8495166036149643
+baseline,1 earlier agent,1 earlier agent,2,0.6953233956636765,0.946,0.7480033627574612
+baseline,3 earlier agents,3 earlier agents,2,0.6111800373400309,0.955,0.7938209331651954
+baseline,earlier run: second baseline run + 3 earlier agents,earlier run + 3 earlier agents,2,0.5648992797455029,0.959,0.8335435056746532
+baseline,1 earlier agent,1 earlier agent,3,0.742218557781045,0.945,0.7387557797393863
+baseline,3 earlier agents,3 earlier agents,3,0.6581997629063715,0.946,0.8070617906683479
+baseline,earlier run: second baseline run + 3 earlier agents,earlier run + 3 earlier agents,3,0.6243490835514952,0.955,0.8350147120638924
+baseline,1 earlier agent,1 earlier agent,4,0.8171985570622046,0.934,0.6675073560319462
+baseline,3 earlier agents,3 earlier agents,4,0.5801051763672539,0.949,0.794661622530475
+baseline,earlier run: second baseline run + 3 earlier agents,earlier run + 3 earlier agents,4,0.5645728030030113,0.96,0.8406893652795292
+descriptions,nothing (recalibrated only),nothing,0,0.9575434070004075,0.935,0.599012474012474
+descriptions,37 earlier agents,37 earlier agents,0,0.6672717420575107,0.938,0.8136694386694386
+descriptions,earlier run: second baseline run,earlier run: ablation,0,0.6968408096904801,0.915,0.7577962577962578
+descriptions,earlier run: baseline,earlier run: ablation,0,0.6373786987299075,0.902,0.811850311850312
+descriptions,earlier run: search,earlier run: ablation,0,0.5569362176177137,0.916,0.8477130977130978
+descriptions,earlier run: compressed,earlier run: ablation,0,0.7639533829647336,0.912,0.7450623700623701
+descriptions,1 earlier agent,1 earlier agent,0,0.6706184177168718,0.944,0.7292099792099792
+descriptions,3 earlier agents,3 earlier agents,0,0.7397914809453047,0.92,0.7666320166320166
+descriptions,earlier run: baseline + 3 earlier agents,earlier run + 3 earlier agents,0,0.6271029392543196,0.93,0.8063929313929314
+descriptions,1 earlier agent,1 earlier agent,1,0.8509607702732185,0.913,0.6748960498960499
+descriptions,3 earlier agents,3 earlier agents,1,0.6589926142853146,0.917,0.8006756756756757
+descriptions,earlier run: baseline + 3 earlier agents,earlier run + 3 earlier agents,1,0.6154295841158471,0.918,0.8297817047817048
+descriptions,1 earlier agent,1 earlier agent,2,0.8452121954991315,0.903,0.6865904365904366
+descriptions,3 earlier agents,3 earlier agents,2,0.7638303517611894,0.903,0.7292099792099792
+descriptions,earlier run: baseline + 3 earlier agents,earlier run + 3 earlier agents,2,0.6066424546519031,0.91,0.816008316008316
+descriptions,1 earlier agent,1 earlier agent,3,0.8418768032505369,0.917,0.6798336798336798
+descriptions,3 earlier agents,3 earlier agents,3,0.7631249080259195,0.904,0.7445426195426196
+descriptions,earlier run: baseline + 3 earlier agents,earlier run + 3 earlier agents,3,0.6372677061341987,0.909,0.8113305613305614
+descriptions,1 earlier agent,1 earlier agent,4,0.6915523201323084,0.945,0.7268711018711018
+descriptions,3 earlier agents,3 earlier agents,4,0.6344245455732832,0.923,0.7975571725571725
+descriptions,earlier run: baseline + 3 earlier agents,earlier run + 3 earlier agents,4,0.566847606033349,0.931,0.8448544698544699
+search,nothing (recalibrated only),nothing,0,0.9750183460222709,0.892,0.5968325791855204
+search,37 earlier agents,37 earlier agents,0,0.6452820592003777,0.947,0.8309954751131222
+search,earlier run: second baseline run,earlier run: ablation,0,0.6406239526460579,0.953,0.7936651583710407
+search,earlier run: baseline,earlier run: ablation,0,0.5695308721888218,0.949,0.8542986425339366
+search,earlier run: descriptions,earlier run: ablation,0,0.696245472842691,0.91,0.7821266968325792
+search,earlier run: compressed,earlier run: ablation,0,0.7357344886262392,0.94,0.8033936651583711
+search,1 earlier agent,1 earlier agent,0,0.8377253574206174,0.942,0.6952488687782806
+search,3 earlier agents,3 earlier agents,0,0.7019180931533977,0.941,0.782579185520362
+search,earlier run: baseline + 3 earlier agents,earlier run + 3 earlier agents,0,0.5574603301613917,0.969,0.8567873303167421
+search,1 earlier agent,1 earlier agent,1,0.7362825563664863,0.94,0.7579185520361991
+search,3 earlier agents,3 earlier agents,1,0.6986057795248789,0.942,0.7626696832579185
+search,earlier run: baseline + 3 earlier agents,earlier run + 3 earlier agents,1,0.5749248915293307,0.949,0.8454751131221719
+search,1 earlier agent,1 earlier agent,2,0.842578325652457,0.927,0.7006787330316742
+search,3 earlier agents,3 earlier agents,2,0.8320604219355203,0.936,0.6963800904977375
+search,earlier run: baseline + 3 earlier agents,earlier run + 3 earlier agents,2,0.5978391387882785,0.949,0.8300904977375565
+search,1 earlier agent,1 earlier agent,3,0.8855554776088497,0.933,0.6866515837104072
+search,3 earlier agents,3 earlier agents,3,0.7285391668281723,0.938,0.7565610859728507
+search,earlier run: baseline + 3 earlier agents,earlier run + 3 earlier agents,3,0.5648973002858494,0.95,0.8520361990950226
+search,1 earlier agent,1 earlier agent,4,0.896989939353499,0.903,0.6723981900452489
+search,3 earlier agents,3 earlier agents,4,0.7046715136804668,0.947,0.748868778280543
+search,earlier run: baseline + 3 earlier agents,earlier run + 3 earlier agents,4,0.5779401562491051,0.947,0.8384615384615385
+compressed,nothing (recalibrated only),nothing,0,0.9762092505966189,0.933,0.5174632352941176
+compressed,37 earlier agents,37 earlier agents,0,0.5582067198555579,0.952,0.8540900735294118
+compressed,earlier run: second baseline run,earlier run: ablation,0,0.929110161060743,0.931,0.6266084558823529
+compressed,earlier run: baseline,earlier run: ablation,0,0.5309196551767845,0.961,0.8125
+compressed,earlier run: descriptions,earlier run: ablation,0,0.8604407960034672,0.923,0.6746323529411765
+compressed,earlier run: search,earlier run: ablation,0,0.7474149733098462,0.944,0.7316176470588235
+compressed,1 earlier agent,1 earlier agent,0,0.8591709977520537,0.936,0.5866268382352942
+compressed,3 earlier agents,3 earlier agents,0,0.5945789746344925,0.959,0.7966452205882353
+compressed,earlier run: baseline + 3 earlier agents,earlier run + 3 earlier agents,0,0.4718993492780575,0.943,0.8818933823529411
+compressed,1 earlier agent,1 earlier agent,1,0.7813514126947078,0.942,0.6638327205882353
+compressed,3 earlier agents,3 earlier agents,1,0.6635214189353749,0.959,0.7357536764705883
+compressed,earlier run: baseline + 3 earlier agents,earlier run + 3 earlier agents,1,0.5166414565167092,0.951,0.8384650735294118
+compressed,1 earlier agent,1 earlier agent,2,0.532183837183893,0.94,0.7316176470588235
+compressed,3 earlier agents,3 earlier agents,2,0.7359622816550742,0.954,0.7079503676470589
+compressed,earlier run: baseline + 3 earlier agents,earlier run + 3 earlier agents,2,0.5508997236611863,0.952,0.8161764705882353
+compressed,1 earlier agent,1 earlier agent,3,0.723654986257315,0.95,0.6980698529411764
+compressed,3 earlier agents,3 earlier agents,3,0.7827933286822613,0.941,0.7079503676470589
+compressed,earlier run: baseline + 3 earlier agents,earlier run + 3 earlier agents,3,0.5455249993451861,0.96,0.8058363970588235
+compressed,1 earlier agent,1 earlier agent,4,0.8155107621976297,0.938,0.6112132352941176
+compressed,3 earlier agents,3 earlier agents,4,0.6196270809503401,0.945,0.734375
+compressed,earlier run: baseline + 3 earlier agents,earlier run + 3 earlier agents,4,0.5140751671384689,0.958,0.8655790441176471

@@ -77,6 +77,7 @@ balanced design's proof needs a second reader, and very weak agents are still ex
 - [A second benchmark: the SWE-rebench leaderboard](#a-second-benchmark-the-swe-rebench-leaderboard): everything repeated on a second benchmark
 - [A third check: logged OpenHands runs](#a-third-check-logged-openhands-runs-the-predictor-does-not-transfer): the predictor does not transfer to OpenHands
 - [An OpenHands-trained predictor](#an-openhands-trained-predictor-early-stopping-pays-again-modestly): trained on OpenHands runs, early stopping costs 88 to 90% of full runs there
+- [Early stopping on new tasks](NEW_TASKS.md) (separate note): when no earlier agent has run the tasks, what brings the saving back (scouts, an earlier version of the agent), and what mid-run tests and midway restarts add
 - [How we got here](#how-we-got-here): the detailed record: checks, deep dive, literature, theory
 - [What this does not show yet](#what-this-does-not-show-yet): limits and open work
 
