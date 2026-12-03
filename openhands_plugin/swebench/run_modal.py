@@ -12,7 +12,8 @@ OpenHands SDK, this repository's code and the runtime models. run_task.py runs t
 it, so the agent loop and the repository are in one process and one machine, which is what the
 plug-in supports. The model is the one served by tool_ab/serving/serve_qwen.py (URL and key from
 tool_ab/.env). Tasks come from tool_ab/configs/tasks.txt, so a slice is the same tasks as the
-tool A/B runs.
+tool A/B runs. --tasks-file and --dataset nebius/SWE-rebench run SWE-rebench tasks instead, each in
+its own prebuilt image (grade them with tool_ab/evaluate.py --dataset nebius/SWE-rebench).
 
 Outputs in --out: runs/<task>.shortstop.json, runs/<task>.decisions.jsonl, logs/<task>.log and
 preds.json for tool_ab/evaluate.py. Finished tasks are skipped on a rerun. Then:
@@ -62,14 +63,22 @@ def runtime_files(runtime: str) -> list[str]:
     return [runtime, *tables]
 
 
-def task_image(instance_id: str, calibration: Path | None, runtime: str = RUNTIME):
+def base_image(instance: dict) -> str:
+    """The task's prebuilt image: SWE-rebench tasks name theirs (docker_image), SWE-bench's follow
+    swebench's naming."""
+    if instance.get("docker_image"):
+        return f"docker.io/{instance['docker_image']}:latest"
+    name = instance["instance_id"].replace("__", "_1776_").lower()
+    return f"docker.io/swebench/sweb.eval.x86_64.{name}:latest"
+
+
+def task_image(instance: dict, calibration: Path | None, runtime: str = RUNTIME, tasks_file: str = TASKS):
     """The task's SWE-bench image with Python 3.12, OpenHands, this repository and the models."""
     import modal
 
-    name = instance_id.replace("__", "_1776_").lower()
     uv = "/root/.local/bin/uv"
     image = (
-        modal.Image.from_registry(f"docker.io/swebench/sweb.eval.x86_64.{name}:latest")
+        modal.Image.from_registry(base_image(instance))
         .run_commands(
             "(curl -LsSf https://astral.sh/uv/install.sh || wget -qO- https://astral.sh/uv/install.sh) | sh",
             f"{uv} venv /opt/oh --python 3.12",
@@ -80,7 +89,7 @@ def task_image(instance_id: str, calibration: Path | None, runtime: str = RUNTIM
         .add_local_dir(REPO / "predictor", f"{REMOTE}/predictor", copy=True, ignore=IGNORE)
         .add_local_dir(REPO / "coverage", f"{REMOTE}/coverage", copy=True, ignore=IGNORE)  # stopping.py
         .add_local_dir(REPO / "openhands_plugin", f"{REMOTE}/openhands_plugin", copy=True, ignore=IGNORE)
-        .add_local_file(REPO / TASKS, f"{REMOTE}/{TASKS}", copy=True)
+        .add_local_file(REPO / tasks_file, f"{REMOTE}/{tasks_file}", copy=True)
     )
     folder, *tables = runtime_files(runtime)
     image = image.add_local_dir(REPO / folder, f"{REMOTE}/{folder}", copy=True)
@@ -97,7 +106,8 @@ def run_task(instance: dict, args, secret) -> dict:
 
     task = instance["instance_id"]
     app = modal.App.lookup("shortstop-openhands", create_if_missing=True)
-    sandbox = modal.Sandbox.create(image=task_image(task, args.calibrate_from, args.runtime), app=app, secrets=[secret],
+    sandbox = modal.Sandbox.create(image=task_image(instance, args.calibrate_from, args.runtime, args.tasks_file),
+                                   app=app, secrets=[secret],
                                    timeout=SANDBOX_TIMEOUT_SECONDS, cpu=2, memory=4096)
     try:
         def sh(command: str, stdin: str | None = None) -> tuple[str, int]:
@@ -111,7 +121,7 @@ def run_task(instance: dict, args, secret) -> dict:
         sh("mkdir -p /tmp/ss && cat > /tmp/ss/problem.txt", instance["problem_statement"])
         command = [PYTHON, f"{REMOTE}/openhands_plugin/swebench/run_task.py", "--task", task,
                    "--problem-file", "/tmp/ss/problem.txt", "--mode", args.mode, "--seed", str(args.seed),
-                   "--tasks-file", TASKS, "--slice", args.slice, "--out", "/tmp/ss/out",
+                   "--tasks-file", args.tasks_file, "--slice", args.slice, "--out", "/tmp/ss/out",
                    "--max-iterations", str(args.max_iterations), "--runtime", args.runtime,
                    "--predictor-tokens", args.predictor_tokens]
         if args.calibrate_from is not None:
@@ -136,7 +146,10 @@ def run_task(instance: dict, args, secret) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--mode", choices=["full", "stop"], required=True)
-    parser.add_argument("--slice", required=True, help="slice of tool_ab/configs/tasks.txt, e.g. 0:20")
+    parser.add_argument("--slice", required=True, help="slice of --tasks-file, e.g. 0:20")
+    parser.add_argument("--tasks-file", default=TASKS, help="task ids, one per line, relative to the repo root")
+    parser.add_argument("--dataset", default=DATASET,
+                        help="where the tasks come from: nebius/SWE-rebench for SWE-rebench tasks")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--calibrate-from", type=Path, default=None, help="{task_id: 0 or 1} from full runs")
@@ -157,10 +170,10 @@ def main() -> None:
 
     env = {**dotenv_values(REPO / "tool_ab" / ".env"), **os.environ}
     secret = modal.Secret.from_dict({k: env[k] for k in ("HOSTED_VLLM_API_BASE", "HOSTED_VLLM_API_KEY")})
-    tasks = read_tasks(REPO / TASKS, args.slice)
+    tasks = read_tasks(REPO / args.tasks_file, args.slice)
     todo = [t for t in tasks if not (args.out / "runs" / f"{t}.shortstop.json").exists()]
     print(f"{len(tasks)} tasks, {len(tasks) - len(todo)} already done, mode {args.mode}", flush=True)
-    instances = load_swebench_dataset(DATASET, "test", todo) if todo else []
+    instances = load_swebench_dataset(args.dataset, "test", todo) if todo else []
 
     def one(instance: dict) -> dict:
         try:
