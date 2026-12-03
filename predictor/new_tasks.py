@@ -74,7 +74,9 @@ REPO_FOLDS = [["django__django"], ["sympy__sympy"],
 N_AGENT_FOLDS = 5
 VALID_TASK_SHARE = 0.2
 # Column groups of task_features.py, by prefix.
-TASK_GROUPS = {"patch": "p_", "tests": "t_", "issue": "i_", "hints": "h_", "human": "hd_"}
+# llm takes every LLM column (llm_difficulty.py); plain and geval one kind each, so use llm or the others.
+TASK_GROUPS = {"patch": "p_", "tests": "t_", "issue": "i_", "hints": "h_", "human": "hd_", "llm": "l_",
+               "plain": "l_plain_", "geval": "l_g_", "emb": "e_"}
 TASK_TABLE = Path("data/predictor/new_tasks/task_features.pkl")
 OUT = Path("data/predictor/new_tasks")
 
@@ -193,7 +195,8 @@ def summarize() -> None:
     results = Path(__file__).parent / "results"
     named = [("loao: 37 single held-out agents, known tasks", "lgbm_gold_loao")]
     named += [(p.name[len("new_tasks_"):-len("_policy.csv")], p.name[:-len("_policy.csv")])
-              for p in sorted(results.glob("new_tasks_*_policy.csv"))]
+              for p in sorted(results.glob("new_tasks_*_policy.csv"))
+              if not p.name.startswith("new_tasks_rebench_")]  # new_tasks_rebench.py has its own summary
     rows = []
     for name, stem in named:
         policy = pd.read_csv(results / f"{stem}_policy.csv")

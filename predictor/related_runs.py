@@ -21,7 +21,9 @@ with a flag for a task it does not cover:
     earlier run: <arm> + 3 earlier agents  both; <arm> is the run that would come first (FIRST)
 
 Compute and coverage are probe_gain.score's: the tracking policy at its best kappa on the run, so
-every variant gets the same advantage; coverage of the 95% interval is simulated.
+every variant gets the same advantage; coverage of the 95% interval is simulated. Which tasks share
+a fold of the cross-fit moves compute by a few points on 100 tasks, so results are pooled over
+--seeds fold seeds (with fresh draws of earlier agents for each).
 """
 
 from __future__ import annotations
@@ -85,9 +87,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--runtime", type=Path, default=DATA / "predictor" / "runtime" / "all")
     parser.add_argument("--data", type=Path, default=DATA / "swebench_verified")
-    parser.add_argument("--replicates", type=int, default=1000)
-    parser.add_argument("--draws", type=int, default=5, help="random sets of earlier agents per variant")
-    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--replicates", type=int, default=300, help="coverage replicates per fold seed")
+    parser.add_argument("--draws", type=int, default=3, help="random sets of earlier agents per variant and seed")
+    parser.add_argument("--seeds", type=int, default=10, help="fold seeds of the cross-fitted regression")
     args = parser.parse_args()
 
     rt = Runtime.load(args.runtime)
@@ -97,7 +99,7 @@ def main() -> None:
     outcomes = features[features["k"] == 0].pivot_table(index="task", columns="agent", values="outcome",
                                                         aggfunc="mean")
     cols = GROUPS["gold_notask"]
-    models = {j: fit_new_tasks(features[features["task_fold"] != j], cols, args.seed) for j in range(len(REPO_FOLDS))}
+    models = {j: fit_new_tasks(features[features["task_fold"] != j], cols, 0) for j in range(len(REPO_FOLDS))}
 
     def new_task_predictions(x: pd.DataFrame) -> np.ndarray:
         fold = task_folds(x["task"]).to_numpy()
@@ -120,30 +122,34 @@ def main() -> None:
     def run(name: str) -> tuple[pd.Series, pd.Series]:
         return final[name], pd.Series(1, index=final[name].index)
 
+    bases = {target: new_task_predictions(x) for target, x in X.items()}
     results = []
-    for target, x in X.items():
-        rows = x[["agent", "task_id", "task", "k", "next_cost", "outcome"]]
-        base = new_task_predictions(x)
+    for seed in range(args.seeds):
+        for target, x in X.items():
+            rows = x[["agent", "task_id", "task", "k", "next_cost", "outcome"]]
+            base = bases[target]
 
-        def add(variant: str, kind: str, f: np.ndarray, draw: int = 0, rows=rows, target=target) -> None:
-            s = pg.score(rows, f, args.replicates, args.seed)
-            results.append({"scored run": target, "variant": variant, "kind": kind, "draw": draw,
-                            "compute": s["compute"], "coverage": s["coverage"], "AUC at 0%": s["AUC at 0%"]})
+            def add(variant: str, kind: str, f: np.ndarray, draw: int = 0, rows=rows, target=target,
+                    seed=seed) -> None:
+                s = pg.score(rows, f, args.replicates, seed)
+                results.append({"seed": seed, "scored run": target, "variant": variant, "kind": kind, "draw": draw,
+                                "compute": s["compute"], "coverage": s["coverage"], "AUC at 0%": s["AUC at 0%"]})
 
-        add("nothing (recalibrated only)", "nothing", pg.with_probe(rows, base, args.seed, probe=False))
-        add("37 earlier agents", "37 earlier agents", with_rates(rows, base, [agents(list(outcomes.columns))]))
-        for ref in RUNS:
-            if ref != target:
-                add(f"earlier run: {ref}", "earlier run: rerun" if {ref, target} == RERUN else "earlier run: ablation",
-                    with_rates(rows, base, [run(ref)]))
-        rng = np.random.default_rng(args.seed)
-        for d in range(args.draws):
-            one, three = (list(rng.choice(outcomes.columns, size=k, replace=False)) for k in (1, 3))
-            add("1 earlier agent", "1 earlier agent", with_rates(rows, base, [agents(one)]), d)
-            add("3 earlier agents", "3 earlier agents", with_rates(rows, base, [agents(three)]), d)
-            add(f"earlier run: {FIRST[target]} + 3 earlier agents", "earlier run + 3 earlier agents",
-                with_rates(rows, base, [run(FIRST[target]), agents(three)]), d)
-        print(f"{target} done", flush=True)
+            add("nothing (recalibrated only)", "nothing", pg.with_probe(rows, base, seed, probe=False))
+            add("37 earlier agents", "37 earlier agents",
+                with_rates(rows, base, [agents(list(outcomes.columns))], seed))
+            for ref in RUNS:
+                if ref != target:
+                    kind = "earlier run: rerun" if {ref, target} == RERUN else "earlier run: ablation"
+                    add(f"earlier run: {ref}", kind, with_rates(rows, base, [run(ref)], seed))
+            rng = np.random.default_rng([seed, 1])
+            for d in range(args.draws):
+                one, three = (list(rng.choice(outcomes.columns, size=k, replace=False)) for k in (1, 3))
+                add("1 earlier agent", "1 earlier agent", with_rates(rows, base, [agents(one)], seed), d)
+                add("3 earlier agents", "3 earlier agents", with_rates(rows, base, [agents(three)], seed), d)
+                add(f"earlier run: {FIRST[target]} + 3 earlier agents", "earlier run + 3 earlier agents",
+                    with_rates(rows, base, [run(FIRST[target]), agents(three)], seed), d)
+        print(f"fold seed {seed} done", flush=True)
 
     res = pd.DataFrame(results)
     out = HERE / "results" / "related_runs.csv"
@@ -152,12 +158,18 @@ def main() -> None:
     print("\nCompute by variant and scored run (random draws averaged geometrically):")
     print(res.groupby(["variant", "scored run"])["compute"].apply(geo).unstack().round(3).to_string())
     first = res[res.apply(lambda r: r["variant"] == f"earlier run: {FIRST[r['scored run']]}", axis=1)]
-    print("\nBy kind, geometric mean over scored runs (and directions, draws):")
+    print("\nBy kind, geometric mean over scored runs, directions, draws and fold seeds:")
     summary = res.groupby("kind").agg(compute=("compute", geo), coverage=("coverage", "mean"),
                                       auc0=("AUC at 0%", "mean"), n=("compute", "size"))
     summary.loc["earlier run: the run that would come first"] = [geo(first["compute"]), first["coverage"].mean(),
                                                                 first["AUC at 0%"].mean(), len(first)]
     print(summary.round(3).to_string())
+    per_seed = res.groupby(["seed", "kind"])["compute"].apply(geo).unstack()
+    first_seed = first.groupby("seed")["compute"].apply(geo)
+    print(f"\nSpread over fold seeds (sd of the geometric means): {per_seed.std().round(3).to_dict()}")
+    print(f"the run that would come first beats 3 random earlier agents in "
+          f"{(first_seed < per_seed['3 earlier agents']).sum()} of {args.seeds} seeds; with 3 agents added it "
+          f"beats 37 agents in {(per_seed['earlier run + 3 earlier agents'] < per_seed['37 earlier agents']).sum()}")
     print(f"wrote {out}")
 
 

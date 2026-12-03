@@ -16,7 +16,9 @@ fitted on the other runs (5 folds of tasks, each run weighted equally), so no ru
 sets its predictions; "probe only" uses a constant first guess instead of a predictor. Compute is
 the tracking policy's variance x cost relative to full runs (stopping.exact_moments, floor 0.05) at
 each predictor's best kappa on these runs (the same advantage for every row); coverage of the 95%
-interval is simulated with resampled tasks.
+interval is simulated with resampled tasks. Which tasks share a fold of the cross-fit moves
+compute by a few points on 100 runs, so every number is a mean over --seeds fold seeds
+(results/probe_gain_seeds.csv has each seed), with how often the probe beats recalibration alone.
 """
 
 from __future__ import annotations
@@ -148,8 +150,8 @@ def main() -> None:
     parser.add_argument("--steps", type=Path, default=DATA / "probe_steps.pkl")
     parser.add_argument("--runtime", type=Path, default=HERE.parent / "data" / "predictor" / "runtime" / "all")
     parser.add_argument("--data", type=Path, default=HERE.parent / "data" / "swebench_verified")
-    parser.add_argument("--replicates", type=int, default=2000)
-    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--replicates", type=int, default=500, help="coverage replicates per fold seed")
+    parser.add_argument("--seeds", type=int, default=20, help="fold seeds of the cross-fitted regression")
     args = parser.parse_args()
 
     rt = Runtime.load(args.runtime)
@@ -164,17 +166,29 @@ def main() -> None:
     pd.Series(shares).to_csv(HERE / "results" / "probe_tokens.csv", header=["value"])
 
     known = known_task_predictions(rt, x)
-    new = new_task_predictions(x, args.data, args.seed)
+    new = new_task_predictions(x, args.data, 0)
     constant = np.full(len(x), x.groupby("task_id")["outcome"].first().mean())
-    variants = {"known tasks (solve rate of 37 agents)": known,
-                "known tasks, recalibrated": with_probe(x, known, args.seed, probe=False),
-                "known tasks, recalibrated + probe": with_probe(x, known, args.seed),
-                "new tasks (no solve rate)": new,
-                "new tasks, recalibrated": with_probe(x, new, args.seed, probe=False),
-                "new tasks, recalibrated + probe": with_probe(x, new, args.seed),
-                "probe only (constant first guess)": with_probe(x, constant, args.seed)}
+    fixed = {"known tasks (solve rate of 37 agents)": known, "new tasks (no solve rate)": new}
+    fitted = {"known tasks, recalibrated": (known, False), "known tasks, recalibrated + probe": (known, True),
+              "new tasks, recalibrated": (new, False), "new tasks, recalibrated + probe": (new, True),
+              "probe only (constant first guess)": (constant, True)}
     rows = x[["agent", "task_id", "k", "next_cost", "outcome"]]
-    table = pd.DataFrame({name: score(rows, f, args.replicates, args.seed) for name, f in variants.items()}).T
+    per_seed = []
+    for seed in range(args.seeds):
+        for name, f in fixed.items():
+            per_seed.append({"variant": name, "seed": seed, **score(rows, f, args.replicates, seed)})
+        for name, (base, probe) in fitted.items():
+            f = with_probe(x, base, seed, probe=probe)
+            per_seed.append({"variant": name, "seed": seed, **score(rows, f, args.replicates, seed)})
+    per = pd.DataFrame(per_seed)
+    per.to_csv(HERE / "results" / "probe_gain_seeds.csv", index=False)
+    table = per.drop(columns="seed").groupby("variant", sort=False).mean()
+    table.insert(1, "compute sd over seeds", per.groupby("variant", sort=False)["compute"].std())
+    wide = per.pivot(index="seed", columns="variant", values="compute")
+    for b in ("known tasks", "new tasks"):
+        helps = (wide[f"{b}, recalibrated + probe"] < wide[f"{b}, recalibrated"]).sum()
+        table.loc[f"{b}, recalibrated + probe", "seeds where the probe helps"] = helps
+    print(f"means over {args.seeds} fold seeds:")
     print(table.round(3).to_string())
     out = HERE / "results" / "probe_gain.csv"
     table.to_csv(out)

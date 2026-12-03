@@ -16,6 +16,13 @@ Groups (column prefix), as new_tasks.py --task-cols names them:
     hints  (h_)   the length of the hints text (comments on the issue; agents do not see them)
     human  (hd_)  the annotators' time-to-fix bucket. Not available for a new task, so only a
                   ceiling: if even this barely helps, reading the task cannot help much.
+    llm    (l_)   every LLM column of llm_difficulty.py, added when
+                  data/predictor/new_tasks/llm_ratings.csv exists:
+    plain  (l_plain_) an LLM's guess of the chance an agent resolves the task, from the issue alone
+                  (l_plain_issue) or with the reference patch (l_plain_patch)
+    geval  (l_g_) its G-Eval rubric scores (l_g_<prompt>_<criterion>)
+    emb    (e_)   principal components of an open model's embedding of the task (llm_embed.py),
+                  added for every data/predictor/new_tasks/llm_embed_<tag>.csv
 
 `check` fits a ridge regression of each task's solve-rate logit (among the other agents) on one
 group at a time, holding out repositories in the folds of new_tasks.py, and reports the AUC of
@@ -125,6 +132,11 @@ def build(source: str) -> None:
     tasks = pd.read_parquet(paths[0])
     table = pd.DataFrame([task_row(t) for _, t in tasks.iterrows()], index=tasks["instance_id"])
     table["issue_text"] = tasks.set_index("instance_id")["problem_statement"]
+    llm = TASK_TABLE.parent / "llm_ratings.csv"
+    if llm.exists():  # llm_difficulty.py table
+        table = table.join(pd.read_csv(llm, index_col="task").filter(like="l_"))
+    for path in sorted(TASK_TABLE.parent.glob("llm_embed_*.csv")):  # llm_embed.py table
+        table = table.join(pd.read_csv(path, index_col="task").filter(like="e_"))
     TASK_TABLE.parent.mkdir(parents=True, exist_ok=True)
     table.to_pickle(TASK_TABLE)
     print(table.drop(columns="issue_text").describe().T.round(2).to_string())
@@ -144,6 +156,22 @@ def check(data: Path) -> None:
         groups[name] = [c for c in table.columns if c.startswith(prefix)]
     groups["patch + tests + issue + hints"] = [c for g in ["patch", "tests", "issue", "hints"] for c in groups[g]]
     groups["all, with the human estimate"] = groups["patch + tests + issue + hints"] + groups["human"]
+    if groups.get("llm"):
+        for col in groups.get("plain", []):
+            groups[f"llm, plain rating: {col}"] = [col]
+        for kind in ("issue", "patch"):
+            groups[f"llm, G-Eval rubric ({kind})"] = [c for c in groups["llm"] if c.startswith(f"l_g_{kind}_")]
+            groups[f"llm, G-Eval overall ({kind})"] = [c for c in groups["llm"] if c == f"l_g_{kind}_overall"]
+        groups["patch + tests + issue + hints + llm"] = groups["patch + tests + issue + hints"] + groups["llm"]
+        groups.pop("geval", None)
+        groups.pop("plain", None)
+    if groups.get("emb"):
+        for tag in sorted({c.split("_")[1] for c in groups["emb"]}):
+            for layer in sorted({int(c.split("_")[2]) for c in groups["emb"] if c.split("_")[1] == tag}):
+                groups[f"emb: {tag}, layer {layer}"] = [c for c in groups["emb"] if c.startswith(f"e_{tag}_{layer}_")]
+        groups["patch + tests + issue + hints + emb"] = groups["patch + tests + issue + hints"] + groups["emb"]
+        groups.pop("emb")
+    groups = {name: cols for name, cols in groups.items() if cols}
 
     rows = []
     for name, cols in groups.items():

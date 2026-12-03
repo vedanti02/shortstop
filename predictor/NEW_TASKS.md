@@ -21,18 +21,28 @@ Coverage is how often the 95% interval contains the true resolve rate.
   task, a new agent passes it 81% of the time; after it failed, 27%.
 - **Nothing about the task itself replaces them.** A difficulty guess from the issue, the
   reference fix, the tests and SWE-bench Verified's human labels improves the first guess (AUC 0.64
-  to 0.70) but saves nothing. Neither does the agent's strength by repository, the hidden tests run
-  mid-run on new tasks, or restarting runs from the middle.
+  to 0.70) but saves nothing. Neither does the agent's strength by repository, running the hidden
+  tests mid-run (no reliable gain even on known tasks), or restarting runs from the middle.
 - **What brings the saving back on a benchmark nobody has run:**
   - Seed it once with a few cheap but competent agents: 3 of them bring later agents to 66%. Very
     weak ones do not help.
   - Reuse a run of an earlier version of the same agent. On Rishi's Qwen arms, one run of the arm
-    that would come first brings the others to 62%. With 3 earlier agents added, they reach 57%,
-    as good as all 37 agents (56%). The earlier version can differ in tools; it does not have to
-    be the same setup.
+    that would come first brings the others to 64%. With 3 earlier agents added, they reach 58%,
+    close to all 37 agents (55%). The earlier version can differ in tools; it does not have to be
+    the same setup.
 - **Restarting from the middle is not a saving.** A restart from halfway costs 81% of a fresh run,
   because the second half of a run holds most of its tokens, and it mostly repeats the original
   result. It does show that a run's outcome is mostly decided by its halfway point.
+- **Seeding works live** (section 11). A live run on 100 tasks the predictor never saw was seeded
+  only by three scouts' results and one calibration shift. It estimated 0.344 (95% interval 0.14
+  to 0.55) against a true 0.343, with 6% of the full runs' tokens.
+- **Calibrating the predictor to the new agent saves another 14 to 24%** when it is fitted on the
+  agent's results on other tasks (section 8). Weighting earlier agents by resemblance adds about 1%.
+- **Neither an LLM's difficulty rating nor a reading of the agent's code helps** (sections 7 and
+  10). Qwen3-Coder-30B's ratings, plain or G-Eval, and Qwen3-8B's embeddings rank tasks like the
+  hand-made features (AUC 0.69 to 0.72) and save nothing on brand-new tasks.
+- **SWE-rebench shows the same pattern** (section 9), once the model stops leaning on static task
+  columns when it has few training tasks.
 
 ## Terms
 
@@ -178,21 +188,27 @@ agents' runs of the other repository folds). A logistic regression fitted on the
 tasks adds the earlier results (probe_gain.py's recipe). Compute is at each variant's best kappa on
 the run, so every variant gets the same advantage.
 
+Which tasks share a fold of that regression moves compute by a few points on 100 tasks. So the
+numbers are geometric means over 10 fold seeds, with three fresh draws of random earlier agents
+per seed.
+
 | Earlier results on the same tasks | Compute | Coverage | First-guess AUC |
 | --- | --- | --- | --- |
-| None (recalibrated only) | 96.1% | 92.2% | 0.58 |
-| 1 random earlier agent of the 37 | 76.9% | 93.5% | 0.70 |
-| 3 random earlier agents | 67.6% | 94.0% | 0.77 |
-| One run of another arm (all 18 directions) | 68.6% | 93.3% | 0.77 |
-| One run of the same arm (the two baseline runs) | 70.2% | 94.6% | 0.77 |
-| One run of the arm that would come first (baseline before a variant) | 62.4% | 94.1% | 0.81 |
-| That run and 3 random earlier agents | 57.4% | 94.5% | 0.84 |
-| All 37 agents | 56.3% | 94.8% | 0.86 |
+| None (recalibrated only) | 94.5% | 92.7% | 0.60 |
+| 1 random earlier agent of the 37 | 75.8% | 93.4% | 0.71 |
+| 3 random earlier agents | 67.3% | 93.9% | 0.77 |
+| One run of another arm (all 18 directions) | 69.2% | 93.2% | 0.77 |
+| One run of the same arm (the two baseline runs) | 71.2% | 93.7% | 0.76 |
+| One run of the arm that would come first (baseline before a variant) | 63.9% | 93.6% | 0.80 |
+| That run and 3 random earlier agents | 58.1% | 94.3% | 0.83 |
+| All 37 agents | 55.3% | 94.5% | 0.86 |
 
 - **An ablation does not need the same setup.** A run of the agent with other tools still carries
-  most of what matters: one close relative is worth about two to three unrelated agents.
-- **Sources add up.** A run of the earlier arm plus 3 random agents matches all 37 agents.
-- **Single pairs vary.** With 100 tasks per run, single pairs range from 53% to 93%.
+  most of what matters. The run that would come first beats 3 random earlier agents in 9 of 10
+  fold seeds.
+- **Sources add up.** A run of the earlier arm plus 3 random agents comes within 3 points of all 37
+  agents, though it beats them in only 1 of 10 seeds.
+- **Single pairs vary.** With 100 tasks per run, single pairs range from 54% to 96%.
 - **Known tasks gave the same picture** (README, "A/B with a reference arm", leaderboard pairs). A
   previous configuration cut compute from 55% to 38% when only the reasoning effort changed, and
   from 55% to 51% when the scaffold changed.
@@ -223,17 +239,25 @@ salvaged this way. The dropped files were 354 `.backup` copies the agent made, 1
 
 In passing runs the tests pass for good from 67% of the run (median; quartiles 52 to 76%).
 
-**What the probe saves** (`results/probe_gain.csv`): each predictor is recalibrated to this agent on
-its other tasks, and the probe enters the same logistic regression.
+**What the probe saves** (`results/probe_gain.csv`):
 
-| Starting predictor | Recalibrated | Recalibrated + probe |
-| --- | --- | --- |
-| Known tasks (solve rate of the 37 agents) | 61.4% (coverage 94.5%) | 57.1% (95.7%) |
-| New tasks (no solve rate) | 92.0% (90.4%) | 94.7% (93.2%) |
-| None (a constant first guess) | | 102.4% (93.8%) |
+- Each predictor is recalibrated to this agent on its other tasks, and the probe enters the same
+  logistic regression.
+- Which tasks share a fold of that regression moves compute by about 4 points, which is more than
+  the probe's effect. So the numbers are means over 20 fold seeds.
+- On a single seed the probe looked like a gain on known tasks, 61% to 57%. Over 20 seeds that gain
+  is gone.
 
+| Starting predictor | Recalibrated | Recalibrated + probe | Seeds where the probe helps |
+| --- | --- | --- | --- |
+| Known tasks (solve rate of the 37 agents) | 57.8% (coverage 93.6%) | 58.1% (94.9%) | 9 of 20 |
+| New tasks (no solve rate) | 88.2% (92.4%) | 92.9% (94.0%) | 0 of 20 |
+| None (a constant first guess) | | 102.6% (94.3%) | |
+
+- **The probe does not help.** On known tasks it makes no difference, and on new tasks it costs
+  about 5 points more.
 - **This agent needs the recalibration.** Without it, the known-task predictor costs 105% and its
-  intervals cover 85%, as for Rishi's Qwen runs in the README.
+  intervals cover 86%, as for Rishi's Qwen runs in the README.
 - **The gain is small because passing runs are cheap** (`results/probe_tokens.csv`). They take 35
   steps on average against 59 for failing runs, and hold 18% of all tokens. Only 8% of all tokens
   come after the probe settles in passing runs, which is the most a probe could ever save.
@@ -284,6 +308,165 @@ What the hidden tests said at the restart point matters:
   halfway, luck flips about one result in seven, against about one in four for a fresh rerun. The
   predictor reads the agent's actions, not its code, so it cannot see this.
 
+## 7. Asking an LLM how hard a task is (`llm_difficulty.py`)
+
+The rater is Qwen3-Coder-30B (the Modal server of section 5). It sees each task two ways: the issue
+alone, or the issue with the reference patch and the tests to flip. It answers in one of two ways:
+
+- **Plain:** the chance, 0 to 100, that a capable agent resolves the task. Three samples are averaged.
+- **G-Eval** (Liu et al., 2023):
+  - a rubric of five criteria scored 1 to 5 (localization, solution, subtlety, verification and
+    clarity), and an overall score from 1 to 9;
+  - written evaluation steps and a short analysis before the scores;
+  - each score taken as the expectation over the score token's probabilities;
+  - three samples, averaged.
+
+The plain answers bunch together, with most tasks at 70 to 85%. G-Eval's probability weighting
+spreads them out.
+
+**How well the answers rank tasks** (`task_features.py check`, ridge regression with repositories
+held out, as in section 3):
+
+| Task columns | Count | Run AUC | Rank correlation with the solve rate |
+| --- | --- | --- | --- |
+| Plain rating, issue only | 1 | 0.612 | 0.32 |
+| Plain rating, with the reference fix | 1 | 0.689 | 0.47 |
+| G-Eval rubric, issue only | 6 | 0.651 | 0.40 |
+| G-Eval rubric, with the reference fix | 6 | 0.691 | 0.46 |
+| All 14 LLM columns | 14 | 0.716 | 0.54 |
+| Hand-made features (section 3) | 25 | 0.719 | 0.48 |
+| Hand-made features and all LLM columns | 39 | 0.741 | 0.58 |
+
+**What they save on brand-new tasks** (`new_tasks.py --priors 0 --guess-as offset`):
+
+| Task guess as the starting score | First-guess AUC | Compute (median) | Agents above 100% |
+| --- | --- | --- | --- |
+| None | 0.640 | 99.6% (100.1%) | 21 |
+| Hand-made features | 0.700 | 101.9% (94.9%) | 13 |
+| Plain LLM ratings (`--task-cols plain`) | 0.717 | 100.2% (94.5%) | 14 |
+| G-Eval rubric (`geval`) | 0.710 | 103.5% (99.4%) | 12 |
+| All LLM columns (`llm`) | 0.719 | 105.2% (99.3%) | 14 |
+| Hand-made features and all LLM columns | 0.719 | 101.5% (94.7%) | 15 |
+
+- **An LLM ranks tasks about as well as the hand-made features, and saves nothing.** The ratings
+  reach the level of all 25 hand-made features, but not the AUC of about 0.8 at which savings
+  start (section 3).
+- **Ge et al.'s embedding method does the same.** Qwen3-8B's last-token hidden states over the
+  issue, reference patch and tests (`llm_embed.py`, run offline on a Slurm GPU by `babel_llm.sh`)
+  were fed to a ridge regression with repositories held out:
+  - first-guess AUC 0.70 at the last layer and 0.67 to 0.69 at others, whether on 32 principal
+    components or on all 4,096 dimensions;
+  - on brand-new tasks as the starting score (`--task-cols emb`), first-guess AUC 0.706 but 107.5%
+    compute;
+  - on Ge et al.'s pooled footing, 0.738 against 0.654 for agent skill alone. That gain of +0.08
+    matches what they report for models of this size.
+- **A comparison with the closest published work.** Ge et al. (2026, arXiv 2604.00594) score
+  pooled agent–task pairs with each agent's skill included. On that footing:
+  - Our agents' skill alone scores 0.654. Hand-made features plus plain ratings reach 0.779, a
+    gain of +0.125.
+  - Their best methods reach 0.84, against 0.718 for skill alone in their pool: a similar gain.
+  - Their higher numbers come largely from their agents differing more in skill.
+- **Contamination is likely.** Open models have probably seen these public issues and their fixes,
+  so a good rating on Verified may be partly memory.
+
+## 8. Learning about the new agent (`similar_agents.py`, `similar_agents_early.py`)
+
+These use the 37-agent replays of section 1, with fixed sets of k earlier agents per scored agent.
+A scored agent's tasks are split at random, and everything that predicts one part is fitted on the
+other.
+
+- **Weighting earlier agents by resemblance barely helps.** Weights come from agreement, or from a
+  regression on the agent's finished tasks. They save about 1% relative to the plain solve rate,
+  with the same recalibration (k = 3: 55.5% to 55.0%; all: 42.8% to 42.4%). The gain comes only
+  from agents with a close relative among the earlier ones.
+- **Recalibrating the predictor to the new agent helps a lot.** A logistic regression on the first
+  guess and the earlier agents' solve rate is fitted on some of the agent's own outcomes. It is
+  scored on the same 400 held-out tasks per agent:
+
+| Earlier agents | No recalibration | Fitted on 10% of its tasks | On 20% | On its tasks in other repositories |
+| --- | --- | --- | --- | --- |
+| 3 | 68.4% (worst agent 92.0%) | 58.8% (85.4%) | 56.3% (90.6%) | 55.5% (90.6%) |
+| 10 | 60.1% (91.6%) | 50.9% (84.2%) | 48.3% (88.2%) | 45.9% (92.2%) |
+| All | 56.0% (91.2%) | 46.4% (87.8%) | 44.7% (88.4%) | 42.3% (92.6%) |
+
+  Mean coverage stays at 93.6 to 94.7% throughout.
+
+- **The recalibration saves 14 to 24% of compute on top of the earlier agents.** With 10% of tasks
+  the fit is noisy, and the weakest agent's intervals cover only 84 to 85%. The agent's results on
+  other repositories stand in for its results on another benchmark. They keep coverage at the
+  baseline's level, but they are optimistic: same benchmark, same scaffold.
+- **The finished tasks here are random.** In a live run, the finished runs are the ones the rule did
+  not stop, which is not a random sample.
+
+## 9. The cold-start curve on SWE-rebench (`new_tasks_rebench.py`)
+
+This repeats section 1 on the SWE-rebench leaderboard: 36 configurations, 110 tasks and 5 runs per
+task, in 5 repository folds of 22 tasks.
+
+| Earlier configurations | Verified | SWE-rebench, all 36 | 34 with 20–80% resolved | Without the static task columns (34) |
+| --- | --- | --- | --- | --- |
+| 0: brand-new | 99.6% | 100.0% | 100.0% | |
+| 1 | 86.2% | 110.4% | 100.2% | 75.6% |
+| 3 | 68.8% | 84.1% | 73.9% | 63.4% |
+| 10 | 60.3% | 68.4% | 59.1% | 55.0% |
+| All (about 29) | 56.3% | 65.4% | 56.2% | 53.7% |
+| Known tasks | 53.8% | 58.8% | 50.1% | 50.9% |
+
+Coverage is 94.6 to 95.2% throughout.
+
+- **The pattern holds:** no saving on brand-new tasks, and savings that grow with earlier
+  configurations. From about 10 earlier configurations, the numbers come close to Verified's.
+- **With 1 to 3 earlier configurations, the model underperforms.** With only 88 training tasks it
+  recognizes them by three static task columns (patch lines, files, tests to flip), which crowds out
+  the earlier solve rate. Without those columns, one earlier configuration saves as much as on
+  Verified. That variant was chosen after seeing the problem, so it is a diagnosis, not a tuned
+  result.
+- **One configuration distorts the all-36 mean.** It resolves 0.7% of tasks and costs 32 to 45 times
+  full runs wherever runs are stopped, so the 34-configuration column is the fair comparison.
+
+## 10. A predictor that reads the agent's code (`code_reader.py`)
+
+The restarts (section 6) say a run's outcome is mostly decided by halfway. This tests whether the
+agent's current diff, compared with the reference patch, shows it. Five features of the latest
+diff at each step went in through the probe's recalibration recipe:
+
+- whether it touches the reference files, and the file overlap;
+- overlap with the edited line ranges;
+- its size relative to the reference;
+- steps since the last change.
+
+Means over 20 fold seeds:
+
+| Starting predictor | Recalibrated | + probe | + code | + probe + code |
+| --- | --- | --- | --- | --- |
+| Known tasks | 57.8% | 58.1% | 64.0% | 62.5% |
+| New tasks | 88.2% | 92.9% | 90.9% | 90.7% |
+
+- **The code features make known tasks worse in every seed, and new tasks no better than
+  recalibration alone.**
+- **They locate edits but cannot judge them.** Among runs whose tests do not pass yet, touching the
+  reference file even points to failure (AUC 0.30). Judging whether a fix is right needs the tests,
+  or a model that reads the code.
+
+## 11. A live seeded evaluation (`seeded_runtime.py`, [results/live_seeded_search.md](results/live_seeded_search.md))
+
+`seeded_runtime.py` builds a runtime for the plug-in that never trains on any run of the 100 tasks
+in `tool_ab/configs/tasks.txt`.
+
+- **What it knows about the tasks:** only the solve rate of three scouts, gpt-5, gpt-5-mini and
+  gpt-5.2, the cheapest competent agents in tokens.
+- **Offline replay of the five Qwen runs,** calibrated with one logit shift from another arm's run:
+  62.5% of full-run compute, coverage 94.4%. The known-task runtime gives 58.2%. Uncalibrated,
+  both cost more than full runs for this agent (109% and 116%).
+- **The live run:** Rishi's search arm with the stopping rule in the loop, on Modal. The estimate
+  was 0.344 (95% interval 0.139 to 0.549), against a true rate of 0.343 from the arm's full runs.
+  It used 6.1% of the full runs' tokens, with 91 of 100 runs stopped early.
+- **The same arm with the known-task runtime,** in the README's live table, gave 0.214 (0.022 to
+  0.406) with 6.6% of the tokens.
+- **Seeding works end to end.** With three scouts and one calibration shift, a live evaluation on
+  tasks the predictor never saw behaves like one on known tasks. One live run is one draw, so it
+  shows the pipeline works but does not measure compute.
+
 ## What this means
 
 Early stopping saves compute for a new agent with a fair score whenever its tasks have been run
@@ -292,31 +475,41 @@ benchmark nobody has run needs seeding once; after that, every new agent costs l
 public benchmarks that publish per-task results for leaderboard systems, as SWE-bench does, the
 seeding already exists.
 
+A second lever is calibrating the predictor to the new agent with its own results on other tasks.
+That adds 14 to 24% on top of the earlier agents (section 8). Reading the task, with hand-made
+features or an LLM, does not replace earlier results, and neither do mid-run tests or a reading
+of the agent's diff.
+
 ## What to try next
 
-1. **An LLM rating each task's difficulty** from the issue and code. It would need a first-guess
-   AUC of about 0.8; the hand-made features reach 0.70. It is cheap to test on the 500 Verified
-   tasks.
-2. **A live seeded evaluation.** Seed a fresh set of tasks with one to three cheap scouts, then run
-   a new agent with the stopping rule in the loop (Rishi's plug-in), to show the recommendation end
-   to end.
-3. **Weighting earlier agents by how much they resemble the new agent,** learned as its runs
-   finish.
-4. **A predictor that reads the agent's code mid-run.** The restarts say the signal is there; it is
-   a bigger project, and it helps after the start, not the first guess.
-5. **The cold-start curve on SWE-rebench** (36 configurations, 5 runs per task), to check that it
-   holds on a second benchmark.
+1. **Calibration from the agent's results on another benchmark.** This is the realistic version of
+   section 8: for example, calibrate a Verified evaluation with the same model's SWE-rebench
+   results.
+2. **Stronger raters.** `babel_llm.sh` runs them offline on a Slurm cluster with a shared model
+   cache: Qwen3-32B as a G-Eval rater, and Qwen3-32B's hidden states (`geval32`, `embed32`).
+   Section 7's ratings come from a 30B coding model, and its embeddings from an 8B model.
+3. **More live seeded runs.** Run other arms and several runs each, to measure compute live. Try
+   calibration learned during the run (Vedanti's online correction) instead of from another arm.
+4. **A model that judges the agent's diff,** for example an LLM reading the diff and the issue. The
+   restarts say the signal is there, and location features are not enough (section 10).
+5. **A feature choice fixed in advance for small training sets,** prompted by section 9's static
+   columns.
 
 ## Limits
 
 - **Sample sizes.**
   - Sections 1 to 3 replay logged runs of the 37 Verified agents, one run per task each.
   - Sections 4 to 6 use one model on 100 tasks, so their numbers are rough: single pairs in
-    section 4 range from 53 to 93%, and section 6's intervals are wide.
+    section 4 range from 54 to 96%, and section 6's intervals are wide.
+  - On 100 tasks the fold seed of a cross-fitted regression alone moves compute by about 4
+    points. That is why sections 4 and 5 average over 10 and 20 seeds.
 - **Probes need the hidden tests to run during the evaluation.** Here, grading all 751 versions
   cost about a tenth of the agent runs. The whole live part cost about $16 on Modal.
 - **Restarts restore only the repository.**
 - **The cheapest scouts are cheapest in tokens.** Dollar costs depend on prices.
+- **LLM ratings on Verified may be partly memory** (section 7).
+- **Section 8's finished tasks are random,** unlike the runs a live evaluation finishes.
+- **Section 11 is one live run of one arm.**
 
 ## Reproduce
 
@@ -350,6 +543,26 @@ python -I predictor/probes.py table && python -I predictor/probes.py report
 python predictor/restarts.py plan && python predictor/restarts.py run -w 12 && python predictor/restarts.py grade -w 16
 # in the project environment:
 python -I predictor/probe_gain.py && python -I predictor/restarts.py report && python -I predictor/related_runs.py
+
+# Section 7: LLM ratings from an OpenAI-compatible server (by default tool_ab's Qwen server)
+python -I predictor/llm_difficulty.py rate && python -I predictor/llm_difficulty.py rate --method geval --max-tokens 700
+python -I predictor/llm_difficulty.py table && python -I predictor/task_features.py build && python -I predictor/task_features.py check
+for g in plain geval llm; do python -I predictor/new_tasks.py new --priors 0 --task-cols $g --guess-as offset; done
+python -I predictor/new_tasks.py new --priors 0 --task-cols patch tests issue hints llm --guess-as offset
+# Section 8
+for k in 3 10; do python -I predictor/similar_agents.py base --priors $k; done
+for k in 3 10 all; do python -I predictor/similar_agents.py weigh --priors $k; done
+for k in 3 10 all; do python -I predictor/similar_agents_early.py build --priors $k; done
+# Section 9 (each also with --drop-static)
+python -I predictor/new_tasks_rebench.py known
+for k in 0 1 3 10 all; do python -I predictor/new_tasks_rebench.py new --priors $k; done
+# Section 10
+python -I predictor/code_reader.py
+# Section 11: build and check the runtime, then the live commands in results/live_seeded_search.md
+python -I predictor/seeded_runtime.py build && python -I predictor/seeded_runtime.py check
+# Score every predictions file of sections 7 to 9 with evaluate.py (names as above), then:
+python -I predictor/similar_agents.py summary && python -I predictor/similar_agents_early.py summary
+python -I predictor/new_tasks_rebench.py summary && python -I predictor/new_tasks.py summary
 ```
 
 | Script | What it does |
@@ -360,3 +573,10 @@ python -I predictor/probe_gain.py && python -I predictor/restarts.py report && p
 | `probes.py` | Grades every step's diff with the hidden tests; when they show the outcome |
 | `probe_gain.py` | What the probes save, on known and new tasks |
 | `restarts.py` | Midway restarts: plan, run, grade; `report` compares, costs and writes `results/restarts.csv` |
+| `llm_difficulty.py` | An LLM's difficulty rating per task, plain or G-Eval, from any OpenAI-compatible server |
+| `llm_embed.py` | An open model's embedding of each task (after Ge et al.), reduced to principal components |
+| `babel_llm.sh` | Runs the rating and embedding offline on a Slurm GPU node with a shared model cache |
+| `similar_agents.py`, `similar_agents_early.py` | Earlier agents weighted by resemblance; recalibration to the new agent |
+| `new_tasks_rebench.py` | Section 1's experiment on the SWE-rebench leaderboard |
+| `code_reader.py` | Features of the agent's diff against the reference patch, mid-run |
+| `seeded_runtime.py` | The plug-in's runtime for a seeded benchmark, and its offline check |
