@@ -20,7 +20,8 @@ Groups (column prefix), as new_tasks.py --task-cols names them:
                   data/predictor/new_tasks/llm_ratings.csv exists:
     plain  (l_plain_) an LLM's guess of the chance an agent resolves the task, from the issue alone
                   (l_plain_issue) or with the reference patch (l_plain_patch)
-    geval  (l_g_) its G-Eval rubric scores (l_g_<prompt>_<criterion>)
+    geval  (l_g_) its G-Eval rubric scores (l_g_<prompt>_<criterion>), from Qwen3-Coder-30B
+    geval32 (l_q32_) the same from Qwen3-32B (babel_llm.sh geval32)
     emb    (e_)   principal components of an open model's embedding of the task (llm_embed.py),
                   added for every data/predictor/new_tasks/llm_embed_<tag>.csv
 
@@ -159,18 +160,22 @@ def check(data: Path) -> None:
     if groups.get("llm"):
         for col in groups.get("plain", []):
             groups[f"llm, plain rating: {col}"] = [col]
-        for kind in ("issue", "patch"):
-            groups[f"llm, G-Eval rubric ({kind})"] = [c for c in groups["llm"] if c.startswith(f"l_g_{kind}_")]
-            groups[f"llm, G-Eval overall ({kind})"] = [c for c in groups["llm"] if c == f"l_g_{kind}_overall"]
+        for rater, prefix in (("Qwen3-Coder-30B", "l_g"), ("Qwen3-32B", "l_q32")):
+            for kind in ("issue", "patch"):
+                cols = [c for c in groups["llm"] if c.startswith(f"{prefix}_{kind}_")]
+                groups[f"llm, G-Eval rubric, {rater} ({kind})"] = cols
+                groups[f"llm, G-Eval overall, {rater} ({kind})"] = [c for c in cols if c.endswith("_overall")]
         groups["patch + tests + issue + hints + llm"] = groups["patch + tests + issue + hints"] + groups["llm"]
-        groups.pop("geval", None)
-        groups.pop("plain", None)
+        for name in ("geval", "geval32", "plain"):
+            groups.pop(name, None)
     if groups.get("emb"):
         for tag in sorted({c.split("_")[1] for c in groups["emb"]}):
             for layer in sorted({int(c.split("_")[2]) for c in groups["emb"] if c.split("_")[1] == tag}):
                 groups[f"emb: {tag}, layer {layer}"] = [c for c in groups["emb"] if c.startswith(f"e_{tag}_{layer}_")]
         groups["patch + tests + issue + hints + emb"] = groups["patch + tests + issue + hints"] + groups["emb"]
         groups.pop("emb")
+    for single_layer in ("emb8", "emb32"):  # repeated in the per-layer groups above
+        groups.pop(single_layer, None)
     groups = {name: cols for name, cols in groups.items() if cols}
 
     rows = []

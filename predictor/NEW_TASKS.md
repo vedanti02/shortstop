@@ -37,10 +37,18 @@ Coverage is how often the 95% interval contains the true resolve rate.
   only by three scouts' results and one calibration shift. It estimated 0.344 (95% interval 0.14
   to 0.55) against a true 0.343, with 6% of the full runs' tokens.
 - **Calibrating the predictor to the new agent saves another 14 to 24%** when it is fitted on the
-  agent's results on other tasks (section 8). Weighting earlier agents by resemblance adds about 1%.
+  agent's results on other tasks of the same benchmark (section 8).
+  - It helps 35 of 37 agents, and it holds on SWE-rebench.
+  - For the one model present in both datasets, calibrating with the other benchmark's results did
+    worse than not calibrating at all.
+  - Weighting earlier agents by resemblance adds about 1%.
+- **Prompt caching and early stopping stack** (section 12). About 94% of a run's tokens re-read its
+  earlier steps. Caching them cuts a run's cost to about 16% at a typical price, without changing
+  the agent, and early stopping still saves about as much on top.
 - **Neither an LLM's difficulty rating nor a reading of the agent's code helps** (sections 7 and
-  10). Qwen3-Coder-30B's ratings, plain or G-Eval, and Qwen3-8B's embeddings rank tasks like the
-  hand-made features (AUC 0.69 to 0.72) and save nothing on brand-new tasks.
+  10). Plain and G-Eval ratings from Qwen3-Coder-30B and Qwen3-32B, and embeddings from Qwen3-8B
+  and Qwen3-32B in the manner of Ge et al., all rank tasks like the hand-made features (AUC 0.69 to
+  0.72). None saves anything on brand-new tasks.
 - **SWE-rebench shows the same pattern** (section 9), once the model stops leaning on static task
   columns when it has few training tasks.
 
@@ -327,15 +335,23 @@ spreads them out.
 **How well the answers rank tasks** (`task_features.py check`, ridge regression with repositories
 held out, as in section 3):
 
+The same G-Eval was also run with Qwen3-32B, a stronger general model, on a Slurm cluster
+(`babel_llm.sh geval32`, vLLM, without thinking). Embeddings come further down.
+
 | Task columns | Count | Run AUC | Rank correlation with the solve rate |
 | --- | --- | --- | --- |
 | Plain rating, issue only | 1 | 0.612 | 0.32 |
 | Plain rating, with the reference fix | 1 | 0.689 | 0.47 |
-| G-Eval rubric, issue only | 6 | 0.651 | 0.40 |
-| G-Eval rubric, with the reference fix | 6 | 0.691 | 0.46 |
-| All 14 LLM columns | 14 | 0.716 | 0.54 |
+| G-Eval rubric, Qwen3-Coder-30B, issue only | 6 | 0.651 | 0.40 |
+| G-Eval rubric, Qwen3-Coder-30B, with the reference fix | 6 | 0.691 | 0.46 |
+| G-Eval rubric, Qwen3-32B, issue only | 6 | 0.628 | 0.35 |
+| G-Eval rubric, Qwen3-32B, with the reference fix | 6 | 0.698 | 0.49 |
+| All 26 LLM columns | 26 | 0.711 | 0.53 |
+| Embedding, Qwen3-8B, last layer (32 components) | 32 | 0.702 | 0.48 |
+| Embedding, Qwen3-32B, layer 48 of 64 (32 components) | 32 | 0.714 | 0.50 |
 | Hand-made features (section 3) | 25 | 0.719 | 0.48 |
-| Hand-made features and all LLM columns | 39 | 0.741 | 0.58 |
+| Hand-made features and all LLM columns | 51 | 0.736 | 0.57 |
+| Hand-made features and all embedding columns | 217 | 0.726 | 0.53 |
 
 **What they save on brand-new tasks** (`new_tasks.py --priors 0 --guess-as offset`):
 
@@ -344,9 +360,13 @@ held out, as in section 3):
 | None | 0.640 | 99.6% (100.1%) | 21 |
 | Hand-made features | 0.700 | 101.9% (94.9%) | 13 |
 | Plain LLM ratings (`--task-cols plain`) | 0.717 | 100.2% (94.5%) | 14 |
-| G-Eval rubric (`geval`) | 0.710 | 103.5% (99.4%) | 12 |
-| All LLM columns (`llm`) | 0.719 | 105.2% (99.3%) | 14 |
-| Hand-made features and all LLM columns | 0.719 | 101.5% (94.7%) | 15 |
+| G-Eval rubric, Qwen3-Coder-30B (`geval`) | 0.710 | 103.5% (99.4%) | 12 |
+| G-Eval rubric, Qwen3-32B (`geval32`) | 0.705 | 103.6% (98.9%) | 11 |
+| All LLM columns (`llm`) | 0.717 | 103.4% (99.1%) | 14 |
+| Hand-made features and all LLM columns | 0.717 | 102.7% (97.5%) | 15 |
+| Embedding, Qwen3-8B, last layer (`emb8`) | 0.707 | 108.5% (103.7%) | 26 |
+| Embedding, Qwen3-32B, layer 48 (`emb32`) | 0.710 | 104.1% (99.9%) | 18 |
+| Hand-made features and the Qwen3-32B embedding | 0.712 | 100.9% (93.8%) | 13 |
 
 - **An LLM ranks tasks about as well as the hand-made features, and saves nothing.** The ratings
   reach the level of all 25 hand-made features, but not the AUC of about 0.8 at which savings
@@ -356,10 +376,18 @@ held out, as in section 3):
   were fed to a ridge regression with repositories held out:
   - first-guess AUC 0.70 at the last layer and 0.67 to 0.69 at others, whether on 32 principal
     components or on all 4,096 dimensions;
-  - on brand-new tasks as the starting score (`--task-cols emb`), first-guess AUC 0.706 but 107.5%
-    compute;
+  - on brand-new tasks as the starting score (`--task-cols emb8`, the last layer), first-guess AUC
+    0.707 but 108.5% compute;
   - on Ge et al.'s pooled footing, 0.738 against 0.654 for agent skill alone. That gain of +0.08
     matches what they report for models of this size.
+- **Qwen3-32B's hidden states do slightly better.** At three quarters of the depth (layer 48 of
+  64, the best of three, picked after looking):
+  - first-guess AUC 0.722 with all 5,120 dimensions, and pooled 0.761;
+  - that pooled gain of +0.107 over agent skill alone matches Ge et al.'s 32B result (0.824 against
+    0.718);
+  - as the starting score on brand-new tasks (`--task-cols emb32`), 104.1% compute, or 100.9%
+    together with the hand-made features.
+  - Ge et al.'s method reproduces, but it reaches the same level as the other task readers.
 - **A comparison with the closest published work.** Ge et al. (2026, arXiv 2604.00594) score
   pooled agent–task pairs with each agent's skill included. On that footing:
   - Our agents' skill alone scores 0.654. Hand-made features plus plain ratings reach 0.779, a
@@ -368,6 +396,12 @@ held out, as in section 3):
   - Their higher numbers come largely from their agents differing more in skill.
 - **Contamination is likely.** Open models have probably seen these public issues and their fixes,
   so a good rating on Verified may be partly memory.
+- **"Jev-style" decision models have the same shape.** These follow TypeSafe AI's closed Jev, and
+  open versions include autotrust/JEV-35B on Qwen3.5-35B-A3B. They put a small trained head on a
+  frozen Qwen model's last-token state and return a decision's probabilities in one pass. That is
+  the embedding-plus-ridge setup above, with the head distilled from Jev rather than trained on
+  agents' outcomes. Studies of such heads find that the head's size barely matters and the
+  backbone's size matters more (arXiv 2611.15592).
 
 ## 8. Learning about the new agent (`similar_agents.py`, `similar_agents_early.py`)
 
@@ -397,6 +431,41 @@ other.
   baseline's level, but they are optimistic: same benchmark, same scaffold.
 - **The finished tasks here are random.** In a live run, the finished runs are the ones the rule did
   not stop, which is not a random sample.
+
+**Does the recalibration generalize?** (`similar_agents_general.py`, recalibrated on the agent's
+tasks in other repositories)
+
+- **Across agents: yes.** It helps 35 of 37 agents. The ratio to no recalibration has quartiles
+  0.78, 0.88 and 0.93 at k = 3, and 0.71, 0.81 and 0.91 with all earlier agents. The two agents it
+  makes worse (at most ×1.06) were already well calibrated.
+  - The gain tracks how far the first guess is from the agent's resolve rate (rank correlation
+    −0.72 to −0.90).
+  - It is unrelated to how unlike the training agents an agent is, and only weakly related to its
+    strength.
+- **On another benchmark: yes, with a floor.** On SWE-rebench's 34 configurations with a 20–80%
+  resolve rate, no configuration gets worse and coverage holds (worst 93.6 to 93.8%):
+
+  | k | No recalibration | Recalibrated |
+  | --- | --- | --- |
+  | 3 | 73.9% | 57.3% |
+  | 10 | 59.1% | 48.6% |
+  | All | 56.2% | 45.6% |
+
+  The configuration that resolves 0.7% of tasks drops from 35 times full runs to 1.0 times. Its
+  interval then breaks, so recalibration needs a floor for near-zero solvers.
+- **From another benchmark: no evidence it works.** Only one model is matched cleanly in both
+  datasets, Claude Opus 4.6. Calibrating its Verified evaluation with its SWE-rebench results, or
+  the reverse, is worse than no recalibration:
+
+  | Evaluation | k | No recalibration | Calibrated on other tasks of the same benchmark | Calibrated on the other benchmark |
+  | --- | --- | --- | --- | --- |
+  | Verified | 3, 10, all | 62, 63, 60% | 53, 49, 44% | 67, 66, 63% |
+  | SWE-rebench | 3, 10, all | 68, 47, 48% | 53, 42, 43% | 77, 65, 60% |
+
+  The model ranks near the top on Verified (76% resolved) and mid-pack on SWE-rebench (48%), so its
+  calibration does not carry over. One model is too few to generalize from. Still, the
+  calibration data should come from the same benchmark: the agent's first finished runs, or a small
+  calibration slice.
 
 ## 9. The cold-start curve on SWE-rebench (`new_tasks_rebench.py`)
 
@@ -467,6 +536,51 @@ in `tool_ab/configs/tasks.txt`.
   tasks the predictor never saw behaves like one on known tasks. One live run is one draw, so it
   shows the pipeline works but does not measure compute.
 
+## 12. Reusing a run's own steps: prompt caching (`cache_cost.py`)
+
+An agent re-reads its whole conversation at every step, so a step's input repeats every earlier
+step. A server that keeps the processed prefix pays for those tokens once: vLLM's prefix caching,
+or providers' prompt caching, which bills cached input at a fraction of the price. With a
+cache-read price c (a fraction of a fresh input token), step s costs
+
+    (in_s - in_{s-1}) + out_s + c * in_{s-1}
+
+instead of in_s + out_s. Nothing the agent sees changes, so the score is exactly the same.
+
+**What it saves** (`results/cache_cost.csv`, the 37 Verified agents' 18,500 runs and 786,050 steps):
+
+| Cache-read price | Run cost relative to no caching | Share of a run's cost in its second half |
+| --- | --- | --- |
+| 1 (no caching: the metric everywhere else here) | 100% | 71% |
+| 0.25 | 29.9% | 69% |
+| 0.1 (a typical provider discount) | 15.9% | 66% |
+| 0 (cached prefill treated as free) | 6.5% | 57% |
+
+**What early stopping still saves on top** (`results/cache_cost_compute.csv`): the same predictions
+and tracking policy, with each step's cost replaced by its cached cost.
+
+| Setting | No caching | Price 0.1 | Price 0 |
+| --- | --- | --- | --- |
+| Known tasks | 53.8% | 54.4% | 55.7% |
+| 3 earlier agents | 68.8% | 69.1% | 69.8% |
+| All earlier agents | 56.3% | 56.9% | 58.2% |
+
+Coverage is unchanged.
+
+- **About 94% of the tokens re-read earlier steps.** Caching is the largest saving available on
+  the remaining steps of a run, and it is exact.
+- **The two savings stack.** Caching flattens a run's cost only a little, so early stopping keeps
+  almost all of its relative saving. At a price of 0.1, an evaluation on known tasks costs about
+  0.159 × 0.544, or 9%, of uncached full runs, with the same fair score.
+- **What the sources say about predicting the rest of a run from its first steps.**
+  - A study of 147,002 coding-agent runs finds that early prefixes do not separate attempts at the
+    same task: within-task AUC is about 0.50 at 20k tokens. Letting runs continue beat learned
+    restarting on both solve rate and cost (arXiv 2610.35971, read from its abstract).
+  - That matches sections 5, 6 and 10 here: what predicts a run is mostly known before it starts.
+  - Another study finds that agents often write the right fix mid-run and later break it, so keeping
+    the best patch would help (arXiv 2603.24631). That changes the agent being measured, so it is
+    not a tool for evaluating one.
+
 ## What this means
 
 Early stopping saves compute for a new agent with a fair score whenever its tasks have been run
@@ -475,19 +589,24 @@ benchmark nobody has run needs seeding once; after that, every new agent costs l
 public benchmarks that publish per-task results for leaderboard systems, as SWE-bench does, the
 seeding already exists.
 
-A second lever is calibrating the predictor to the new agent with its own results on other tasks.
-That adds 14 to 24% on top of the earlier agents (section 8). Reading the task, with hand-made
-features or an LLM, does not replace earlier results, and neither do mid-run tests or a reading
-of the agent's diff.
+A second lever is calibrating the predictor to the new agent with its own results on other tasks
+of the same benchmark. That adds 14 to 24% on top of the earlier agents (section 8).
+
+A third lever is independent of the estimator. Prompt caching reuses each run's earlier steps and
+cuts its cost about six-fold, and early stopping's saving holds on top (section 12).
+
+Reading the task, with hand-made features, an LLM's rating or an LLM's embedding, does not replace
+earlier results. Neither do mid-run tests or a reading of the agent's diff.
 
 ## What to try next
 
-1. **Calibration from the agent's results on another benchmark.** This is the realistic version of
-   section 8: for example, calibrate a Verified evaluation with the same model's SWE-rebench
-   results.
-2. **Stronger raters.** `babel_llm.sh` runs them offline on a Slurm cluster with a shared model
-   cache: Qwen3-32B as a G-Eval rater, and Qwen3-32B's hidden states (`geval32`, `embed32`).
-   Section 7's ratings come from a 30B coding model, and its embeddings from an 8B model.
+1. **Calibration learned during the evaluation, with a floor.** Section 8 says the calibration has
+   to come from the same benchmark. In a live run that means the first finished runs, which are
+   not a random sample. It needs a test in the live plug-in, with a guard for near-zero solvers.
+2. **A Jev-style decision model distilled from the agents' outcomes.** That means a frozen Qwen
+   backbone and a minimal head, trained on many benchmarks' tasks rather than Verified's 400. Or
+   an actual Jev-style model such as JEV-35B, asked zero-shot. Section 7's readers (8B and 32B
+   embeddings, 30B and 32B raters) all stop near AUC 0.72.
 3. **More live seeded runs.** Run other arms and several runs each, to measure compute live. Try
    calibration learned during the run (Vedanti's online correction) instead of from another arm.
 4. **A model that judges the agent's diff,** for example an LLM reading the diff and the issue. The
@@ -560,9 +679,23 @@ for k in 0 1 3 10 all; do python -I predictor/new_tasks_rebench.py new --priors 
 python -I predictor/code_reader.py
 # Section 11: build and check the runtime, then the live commands in results/live_seeded_search.md
 python -I predictor/seeded_runtime.py build && python -I predictor/seeded_runtime.py check
+# Section 7 on a Slurm cluster, offline: submit from a copy holding predictor/ and data/verified.parquet,
+# then copy data/predictor/new_tasks/llm_{embed_q8,embed_q32}.npz and llm_geval_q32.jsonl back
+sbatch -p <partition> --qos=<qos> --account=<account> --gres=gpu:<48 GB type>:1 predictor/babel_llm.sh embed8
+sbatch -p <partition> --qos=<qos> --account=<account> --gres=gpu:<80 GB type>:1 predictor/babel_llm.sh embed32
+sbatch -p <partition> --qos=<qos> --account=<account> --gres=gpu:<80 GB type>:1 predictor/babel_llm.sh geval32
+for t in q8 q32; do python -I predictor/llm_embed.py table --tag $t; done
+python -I predictor/llm_difficulty.py table && python -I predictor/task_features.py build && python -I predictor/task_features.py check
+for g in emb8 emb32 geval32; do python -I predictor/new_tasks.py new --priors 0 --task-cols $g --guess-as offset; done
+python -I predictor/new_tasks.py new --priors 0 --task-cols patch tests issue hints emb32 --guess-as offset
+# Section 8's generalization: each mode with --priors 3, 10 and all
+for m in verified rebench cross crossown; do python -I predictor/similar_agents_general.py $m --priors 3; done
+# Section 12
+python -I predictor/cache_cost.py costs && python -I predictor/cache_cost.py rescore
 # Score every predictions file of sections 7 to 9 with evaluate.py (names as above), then:
 python -I predictor/similar_agents.py summary && python -I predictor/similar_agents_early.py summary
-python -I predictor/new_tasks_rebench.py summary && python -I predictor/new_tasks.py summary
+python -I predictor/similar_agents_general.py summary && python -I predictor/new_tasks_rebench.py summary
+python -I predictor/new_tasks.py summary
 ```
 
 | Script | What it does |
@@ -577,6 +710,8 @@ python -I predictor/new_tasks_rebench.py summary && python -I predictor/new_task
 | `llm_embed.py` | An open model's embedding of each task (after Ge et al.), reduced to principal components |
 | `babel_llm.sh` | Runs the rating and embedding offline on a Slurm GPU node with a shared model cache |
 | `similar_agents.py`, `similar_agents_early.py` | Earlier agents weighted by resemblance; recalibration to the new agent |
+| `similar_agents_general.py` | Whether that recalibration holds across agents, on SWE-rebench, and across benchmarks |
 | `new_tasks_rebench.py` | Section 1's experiment on the SWE-rebench leaderboard |
 | `code_reader.py` | Features of the agent's diff against the reference patch, mid-run |
 | `seeded_runtime.py` | The plug-in's runtime for a seeded benchmark, and its offline check |
+| `cache_cost.py` | What prompt caching does to a run's cost, and early stopping re-scored with cached costs |

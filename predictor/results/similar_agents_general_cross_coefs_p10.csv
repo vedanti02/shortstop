@@ -1,0 +1,6 @@
+llm,calibrated,on,benchmark,intercept,logit f,logit rate
+Claude Opus 4.6,20260217_mini-v2.0.0_claude-4-6-opus,swelike-py__claude-opus-4-6-tools-2026,Verified,-0.042554688591900335,-0.10365676278801292,1.5588838792645596
+Claude Opus 4.6,swelike-py__claude-opus-4-6-tools-2026,20260217_mini-v2.0.0_claude-4-6-opus,rebench,1.4365441633710838,0.03085766992268177,1.1590572009057158
+DeepSeek V3.2,20251201_mini-v1.17.1_deepseek-v3.2-reasoner,swelike-py__deepseek-v32-tools-no-demo,Verified,-5.8008003986864125,-0.7815112612234413,1.3287579364079571
+DeepSeek V3.2,20260217_mini-v2.0.0_deepseek-3-2-high,swelike-py__deepseek-v32-tools-no-demo,Verified,-5.748463566585317,-1.0170278234917394,1.5293467954814202
+DeepSeek V3.2,swelike-py__deepseek-v32-tools-no-demo,"20251201_mini-v1.17.1_deepseek-v3.2-reasoner, 20260217_mini-v2.0.0_deepseek-3-2-high",rebench,-0.06573966845797376,0.014746375163665847,1.0753442482740518
