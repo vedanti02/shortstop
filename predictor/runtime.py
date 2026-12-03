@@ -79,7 +79,7 @@ from pathlib import Path
 import lightgbm as lgb
 import numpy as np
 import pandas as pd
-from scipy.optimize import brentq
+from scipy.optimize import brentq, minimize
 from scipy.special import expit, logit
 from scipy.stats import t as student_t
 
@@ -105,10 +105,10 @@ def as_dict(step) -> dict:
     return dataclasses.asdict(step) if dataclasses.is_dataclass(step) else dict(step)
 
 
-def shift_probabilities(f, shift: float = 0.0):
-    """Probabilities moved by `shift` on the logit scale, kept inside [LO, HI]."""
+def shift_probabilities(f, shift: float = 0.0, slope: float = 1.0):
+    """Probabilities moved to expit(slope * logit(f) + shift), kept inside [LO, HI]."""
     f = np.clip(f, LO, HI)
-    return np.clip(expit(logit(f) + shift), LO, HI) if shift else f
+    return np.clip(expit(slope * logit(f) + shift), LO, HI) if (shift or slope != 1.0) else f
 
 
 def logit_shift(f0, outcomes) -> float:
@@ -120,6 +120,27 @@ def logit_shift(f0, outcomes) -> float:
         raise ValueError("need at least one outcome, each 0 or 1, one per step-0 prediction")
     rate = float(np.clip(y.mean(), 0.5 / len(y), 1 - 0.5 / len(y)))
     return float(brentq(lambda d: expit(logit(f0) + d).mean() - rate, -30, 30))
+
+
+def logit_line(f0, outcomes) -> tuple[float, float]:
+    """(shift, slope) of the recalibration expit(slope * logit(f0) + shift), fitted to the 0/1
+    outcomes of the same runs by maximum likelihood. The slope is kept in [0, 1]: it can make the
+    predictions less confident (0 replaces them by one constant), never more. A slope below 1 is
+    what a predictor needs on tasks unlike its training tasks, where its confidence is unearned.
+    A record of all 0s or all 1s says nothing about the slope: it stays 1 and only the shift moves."""
+    f0, y = np.clip(np.asarray(f0, float), LO, HI), np.asarray(outcomes, float)
+    if len(y) == 0 or len(y) != len(f0) or np.any((y < 0) | (y > 1)):
+        raise ValueError("need at least one outcome, each 0 or 1, one per step-0 prediction")
+    if y.min() == y.max():
+        return logit_shift(f0, y), 1.0
+    z = logit(f0)
+
+    def loss(p):
+        q = np.clip(expit(p[1] * z + p[0]), 1e-12, 1 - 1e-12)
+        return -np.mean(y * np.log(q) + (1 - y) * np.log(1 - q))
+
+    _, b = minimize(loss, [0.0, 1.0], method="L-BFGS-B", bounds=[(-30, 30), (0.0, 1.0)]).x
+    return logit_shift(expit(b * z), y), float(b)  # the shift that matches the mean exactly
 
 
 def gold_table(paths: list[str]) -> pd.DataFrame | None:
@@ -135,12 +156,14 @@ def gold_table(paths: list[str]) -> pd.DataFrame | None:
 
 
 class Runtime:
-    def __init__(self, success, cost: lgb.Booster, meta: dict, gold: dict, shift: float = 0.0):
+    def __init__(self, success, cost: lgb.Booster, meta: dict, gold: dict, shift: float = 0.0,
+                 slope: float = 1.0):
         """success: one LightGBM model, or a list of them whose predictions are averaged.
-        shift: added to the logit of every success prediction (see calibrate)."""
+        shift, slope: every success prediction f becomes expit(slope * logit(f) + shift) (see
+        calibrate)."""
         self.success_models = list(success) if isinstance(success, (list, tuple)) else [success]
         self.cost_model, self.meta, self.gold = cost, meta, gold
-        self.shift = float(shift)
+        self.shift, self.slope = float(shift), float(slope)
 
     @classmethod
     def load(cls, path: str | Path) -> Runtime:
@@ -151,15 +174,18 @@ class Runtime:
         success = [lgb.Booster(model_file=str(path / f)) for f in meta.get("success_models", ["success.txt"])]
         return cls(success, lgb.Booster(model_file=str(path / "cost.txt")), meta, gold)
 
-    def calibrate(self, outcomes: Mapping[str, float]) -> Runtime:
+    def calibrate(self, outcomes: Mapping[str, float], slope: bool = False) -> Runtime:
         """A copy whose success predictions all move by one logit shift, chosen so that the mean
         step-0 prediction on these tasks equals the agent's solve rate on them. outcomes: task id
-        -> 0 or 1, from earlier full runs of the same agent. Calibrate before the batch starts and
-        keep the shift fixed during it; see the module docstring."""
+        -> 0 or 1, from earlier full runs of the same agent. With slope=True the logit is also
+        scaled by a fitted slope in [0, 1] (logit_line), which shrinks predictions the outcomes
+        show to be overconfident. Calibrate before the batch starts and keep both fixed during
+        it; see the module docstring."""
         plain = type(self)(self.success_models, self.cost_model, self.meta, self.gold)
         f0 = [plain.predict(t, plain.tracker(t))[0] for t in outcomes]
-        shift = logit_shift(f0, list(outcomes.values()))
-        return type(self)(self.success_models, self.cost_model, self.meta, self.gold, shift)
+        y = list(outcomes.values())
+        shift, b = logit_line(f0, y) if slope else (logit_shift(f0, y), 1.0)
+        return type(self)(self.success_models, self.cost_model, self.meta, self.gold, shift, b)
 
     def tracker(self, task_id: str) -> RunFeatures:
         return RunFeatures(self.gold.get(task_id.split("@")[0]))
@@ -177,7 +203,7 @@ class Runtime:
         xs = x[self.meta["success_features"]]
         f = float(np.mean([m.predict(xs)[0] for m in self.success_models]))
         r = float(np.expm1(self.cost_model.predict(x[self.meta["cost_features"]])[0]))
-        return float(shift_probabilities(f, self.shift)), max(r, 1.0)
+        return float(shift_probabilities(f, self.shift, self.slope)), max(r, 1.0)
 
     def predictor(self, task_id: str):
         """The shared shortstop.Predictor interface: steps so far -> P(success)."""
@@ -323,7 +349,7 @@ class Plan:
         return {"design": self.design, "score": score, "interval": (score - half, score + half),
                 "half_width": half, "tasks": len(runs), "runs_started": int(sum(len(r.reach) > 0 for r in runs)),
                 "runs_finished": int(sum(r.finished for r in runs)), "tokens": int(sum(r.tokens for r in runs)),
-                "shift": self.rt.shift}
+                "shift": self.rt.shift, "slope": self.rt.slope}
 
 
 class StandardPlan(Plan):

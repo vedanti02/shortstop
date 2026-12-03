@@ -222,6 +222,35 @@ def test_calibration_edge_cases():
             rt.calibrate(bad)
 
 
+def test_logit_line_shrinks_unearned_confidence_and_matches_the_mean():
+    rng = np.random.default_rng(1)
+    f0 = rng.uniform(0.02, 0.98, 400)
+    honest = (rng.random(400) < f0).astype(float)  # outcomes drawn from the predictions
+    noise = (rng.random(400) < 0.4).astype(float)  # outcomes the predictions know nothing about
+    for y, lo, hi in [(honest, 0.8, 1.0), (noise, 0.0, 0.2)]:
+        shift, slope = runtime.logit_line(f0, y)
+        assert lo <= slope <= hi
+        assert abs(runtime.shift_probabilities(f0, shift, slope).mean() - y.mean()) < 1e-8
+    assert runtime.logit_line(f0[:20], np.zeros(20))[1] == 1.0  # no information about the slope
+    with pytest.raises(ValueError):
+        runtime.logit_line([0.5], [2])
+
+
+def test_calibration_with_a_slope():
+    rt = tiny_runtime()
+    earlier = {f"e{i}": int(i < 6) for i in range(20)}
+    cal = rt.calibrate(earlier, slope=True)
+    assert 0.0 <= cal.slope <= 1.0 and rt.slope == 1.0
+    assert abs(np.mean([cal.predict(t, cal.tracker(t))[0] for t in earlier]) - 0.3) < 1e-8
+    state = rt.tracker("x")
+    for step in fake_run("x", 3, 1):
+        state.update(vars(step))
+    raw, new = rt.predict("x", state)[0], cal.predict("x", state)[0]
+    assert abs(logit(new) - (cal.slope * logit(raw) + cal.shift)) < 1e-9
+    runs = {f"t{i}": fake_run(f"t{i}", 3, i % 2) for i in range(6)}
+    assert replay(cal.plan(list(runs), seed=0), runs).result()["slope"] == cal.slope
+
+
 def test_missing_gold_table_fails_loudly(tmp_path):
     folder = save_runtime(tiny_runtime(), tmp_path / "models", ["data/meta/not_there.parquet"])
     with pytest.raises(FileNotFoundError, match="not_there"):

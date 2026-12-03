@@ -61,7 +61,7 @@ from balanced import Z, reach_for, simulate
 from cost_aware import pad
 from evaluate import signal_table
 from experiments import pad_runs
-from runtime import Runtime, as_dict, logit_shift, shift_probabilities
+from runtime import Runtime, as_dict, logit_line, logit_shift, shift_probabilities
 
 from shortstop import load_trajectories
 
@@ -155,10 +155,49 @@ def shift_on(pred: pd.DataFrame, rows: np.ndarray) -> float:
     return logit_shift(s["f"], s["outcome"])
 
 
+def line_on(pred: pd.DataFrame, rows: np.ndarray) -> tuple[float, float]:
+    """(shift, slope) of runtime.logit_line fitted on these rows' step-0 predictions."""
+    s = pred[rows & (pred["k"].to_numpy() == 0)]
+    return logit_line(s["f"], s["outcome"])
+
+
+def in_run_worse(pred: pd.DataFrame, rows: np.ndarray) -> bool:
+    """True when these runs' predictions halfway through score a worse Brier than their first
+    guess: the in-run updates add noise, and freezing them at the first guess is cheaper."""
+    g = pred[rows]
+    frac = g["k"] / g.groupby(["agent", "task_id"])["k"].transform("max").clip(lower=1)
+    first = g[g["k"] == 0]
+    mid = g[frac.between(0.4, 0.6)]
+    return bool(((mid["f"] - mid["outcome"]) ** 2).mean() > ((first["f"] - first["outcome"]) ** 2).mean())
+
+
 def calibrate(pred: pd.DataFrame, how: str) -> tuple[pd.DataFrame, dict[str, list[float]]]:
-    """Predictions after a logit shift per arm (see the module docstring), and the shifts used."""
+    """Predictions after a logit shift per arm (see the module docstring), and the shifts used.
+    "cross-fit slope" also fits a slope in [0, 1] on the other half (runtime.logit_line)."""
     if how == "as trained":
         return pred, {}
+    if how in ("cross-fit frozen", "cross-fit guarded"):
+        out, shifts = calibrate(pred, "cross-fit")
+        first, agent, k = first_half(pred), pred["agent"].to_numpy(), pred["k"].to_numpy()
+        f0 = out.groupby(["agent", "task_id"])["f"].transform("first").to_numpy()  # rows are in k order
+        for a in np.unique(agent):
+            rows = agent == a
+            for half, other in [(rows & first, rows & ~first), (rows & ~first, rows & first)]:
+                if how == "cross-fit guarded" and not in_run_worse(out, other):
+                    continue
+                m = half & (k > 0)
+                out.loc[m, "f"] = f0[m]  # the first guess, known before step 1: still unbiased
+        return out, shifts
+    if how == "cross-fit slope":
+        first, agent = first_half(pred), pred["agent"].to_numpy()
+        out, lines = pred.copy(), {}
+        for a in np.unique(agent):
+            rows = agent == a
+            parts = [(rows & first, line_on(pred, rows & ~first)), (rows & ~first, line_on(pred, rows & first))]
+            for m, (d, b) in parts:
+                out.loc[m, "f"] = shift_probabilities(pred.loc[m, "f"].to_numpy(), d, b)
+            lines[a] = [b for _, (_, b) in parts]
+        return out, lines
     first, agent = first_half(pred), pred["agent"].to_numpy()
     out, shifts = pred.copy(), {}
     for a in np.unique(agent):
