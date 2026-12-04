@@ -45,10 +45,22 @@ Coverage is how often the 95% interval contains the true resolve rate.
 - **Prompt caching and early stopping stack** (section 12). About 94% of a run's tokens re-read its
   earlier steps. Caching them cuts a run's cost to about 16% at a typical price, without changing
   the agent, and early stopping still saves about as much on top.
-- **Neither an LLM's difficulty rating nor a reading of the agent's code helps** (sections 7 and
-  10). Plain and G-Eval ratings from Qwen3-Coder-30B and Qwen3-32B, and embeddings from Qwen3-8B
-  and Qwen3-32B in the manner of Ge et al., all rank tasks like the hand-made features (AUC 0.69 to
-  0.72). None saves anything on brand-new tasks.
+- **LLM difficulty ratings don't help** (section 7). Plain and G-Eval ratings from
+  Qwen3-Coder-30B and Qwen3-32B, and embeddings from Qwen3-8B and Qwen3-32B in the manner of Ge
+  et al., all rank tasks like the hand-made features (AUC 0.69 to 0.72). None saves anything on
+  brand-new tasks.
+- **Jev saves a little** (sections 13 and 14). JEV-27B is a one-pass decision model.
+  - Reading the issue and the reference fix, it ranks tasks at AUC 0.75 and brings brand-new
+    tasks to 96.6% (median 90%).
+  - A head trained on its internal states brings them to 92–94%.
+  - One cheap scout still does far better (77%).
+- **Reading the agent's code doesn't save compute either** (sections 10 and 13).
+  - JEV-27B judges the agent's code almost as well as the hidden tests do (AUC 0.87 against their
+    grade).
+  - Like the tests, it saves nothing mid-run: its verdict comes too late.
+- **Reading the agent's messages does save, but it costs more than it saves** (section 14).
+  - Asked "is the agent on track?" at every step, Jev cuts known-task compute from 57.8% to 54.4%.
+  - Its own prompts, though, come to 13% of the agent's tokens.
 - **SWE-rebench shows the same pattern** (section 9), once the model stops leaning on static task
   columns when it has few training tasks.
 
@@ -396,12 +408,15 @@ The same G-Eval was also run with Qwen3-32B, a stronger general model, on a Slur
   - Their higher numbers come largely from their agents differing more in skill.
 - **Contamination is likely.** Open models have probably seen these public issues and their fixes,
   so a good rating on Verified may be partly memory.
-- **"Jev-style" decision models have the same shape.** These follow TypeSafe AI's closed Jev, and
-  open versions include autotrust/JEV-35B on Qwen3.5-35B-A3B. They put a small trained head on a
-  frozen Qwen model's last-token state and return a decision's probabilities in one pass. That is
-  the embedding-plus-ridge setup above, with the head distilled from Jev rather than trained on
-  agents' outcomes. Studies of such heads find that the head's size barely matters and the
-  backbone's size matters more (arXiv 2611.15592).
+- **"Jev-style" decision models have the same shape.** These follow TypeSafe AI's closed Jev. They
+  put a small trained head on a frozen Qwen model's last-token state and return a decision's
+  probabilities in one pass.
+  - That is the embedding-plus-ridge setup above, with the head distilled from Jev rather than
+    trained on agents' outcomes.
+  - Studies of such heads find that the head's size barely matters and the backbone's size matters
+    more (arXiv 2611.15592).
+  - Section 13 asks two open versions, JEV-9B and JEV-27B. JEV-27B is the first reader to beat
+    0.72.
 
 ## 8. Learning about the new agent (`similar_agents.py`, `similar_agents_early.py`)
 
@@ -581,6 +596,160 @@ Coverage is unchanged.
     the best patch would help (arXiv 2603.24631). That changes the agent being measured, so it is
     not a tool for evaluating one.
 
+## 13. Jev, a one-pass decision model (`jev_judge.py`)
+
+Jev is TypeSafe AI's closed decision model. autotrust's JEV-27B and JEV-9B are open copies of it:
+a frozen Qwen model with a small add-on (0.4% of its weights) that turns one forward pass into
+calibrated probabilities for a yes/no question, a 0 to 5 score or a multiple choice. Nothing is
+generated. They were trained on 53 decision domains, none of them about code, so here they answer
+zero-shot. Both ran offline on a university cluster from local copies (`babel_llm.sh jev`), at
+about two decisions a second.
+
+**Reading the task.** Jev answered two questions about each task: will an agent resolve it, and
+how hard it is on a 0 to 5 scale. It saw either the issue alone or the issue with the reference
+fix and tests. Run AUC with repositories held out, as in section 3:
+
+| Jev reads | JEV-9B | JEV-27B |
+| --- | --- | --- |
+| The issue: will an agent resolve it? | 0.56 | 0.66 |
+| The issue: how hard? | 0.60 | 0.66 |
+| + reference fix and tests: will an agent resolve it? | 0.56 | 0.75 |
+| + reference fix and tests: how hard? | 0.71 | 0.74 |
+| All four answers | 0.71 | **0.75** |
+| All four + the hand-made columns | 0.74 | **0.76** |
+
+Section 7's best readers stopped at 0.72. On brand-new tasks:
+
+| First guess | AUC | Compute | Agents above full runs |
+| --- | --- | --- | --- |
+| Nothing | 0.64 | 99.6% | 21 of 37 |
+| Hand-made columns (section 3) | 0.70 | 101.9% | 13 |
+| LLM ratings, embeddings (section 7) | 0.71–0.72 | 103–104% | 14–18 |
+| **JEV-27B** | **0.75** | **96.6%** (median 90%) | 11 |
+| JEV-27B + hand-made columns | 0.75 | 96.3% | 11 |
+| For scale: one cheap scout (section 2) | 0.82 | 76.7% | 3 |
+
+- **JEV-27B is the first reader of the task that saves anything** on a benchmark nobody has run:
+  3 to 4% on average, 10% for the median agent, with coverage at 95%.
+- **It is far from one cheap scout.**
+- **It needs the reference fix.** From the issue alone it reaches 0.66. A benchmark's builders
+  have the reference fixes, so they can use this; an agent never sees them.
+- **On top of scouts it adds little.** With one cheap scout, Jev's answers as an extra feature
+  bring compute from 76.7% to 75.7%. With three scouts they add nothing (65.8% and 65.9%).
+- **How it enters matters.** Used as the starting guess, which is best on brand-new tasks (96.6%
+  against 97.6% as a feature), Jev makes scouts worse: 80.5% and 72.7%. The scouts' results already
+  say how hard a task is.
+
+**Reading the agent's code.** Jev read each of the 751 diffs that section 5 graded with the hidden
+tests and answered "does this change resolve the issue, so that the hidden tests pass?". It saw the
+issue and the diff, or also the reference fix and tests:
+
+| | JEV-9B | JEV-27B | JEV-27B + reference |
+| --- | --- | --- | --- |
+| AUC for the hidden tests' grade of the same diff | 0.77 | **0.87** | **0.91** |
+| AUC for the run's result, from its last diff | 0.72 | 0.84 | 0.92 |
+| AUC for the run's result, among diffs whose tests still fail | 0.49 | 0.38 | 0.41 |
+
+Compute, as means over 20 fold seeds. The placebo keeps the "has the agent changed any code yet"
+flag but swaps Jev's verdict for random numbers:
+
+| Added to the recalibrated predictor | Known tasks | New tasks |
+| --- | --- | --- |
+| Nothing (section 5) | 57.8% | 88.2% |
+| The hidden tests on the diff (section 5) | 58.1% | 92.9% |
+| JEV-27B on the diff | 58.2% | 91.1% |
+| JEV-27B on the diff, with the reference fix | 59.6% | 92.2% |
+| JEV-9B on the diff | 57.1% | 86.5% |
+| Placebo | 57.0% | 87.4% |
+
+- **JEV-27B reads code well.** From the issue and the diff alone, it tells passing code from failing
+  code at AUC 0.87, and predicts a run's result from its final diff at 0.84 (0.92 with the
+  reference fix). That makes it a cheap stand-in for the hidden tests: one forward pass per patch.
+- **Mid-run, it saves nothing, just like the tests themselves.** No verdict does better than the
+  placebo.
+- **The verdict comes too late.** Passing runs get their code right at about two thirds of the run,
+  after most of their tokens are spent.
+- **Most tokens go to failing code, where Jev points the wrong way.** Among diffs that still fail,
+  JEV-27B is more confident in runs that end up failing (AUC 0.38): a plausible but wrong fix tends
+  to stay wrong.
+- **JEV-9B with the reference fix does see which failing diffs are on the right track** (AUC 0.70),
+  but it still saves nothing (61.8% and 89.1%).
+
+## 14. A head of our own on Jev, and Jev reading the agent's progress (`jev_judge.py embed`, `progress`)
+
+Two follow-ups to section 13.
+
+**A head trained on agents' outcomes.** Jev's decision head reads one vector per prompt: the last
+token's state, with Jev's adapter merged into the model. We took that vector, and the one at three
+quarters of the depth, for each task's two prompts (`embed`). Recomputing Jev's own answers from
+these vectors matches the cluster's answers at correlation 0.9998. As with section 7's embeddings,
+each vector was cut to 32 principal components, and the trained head is a ridge on them, fitted with
+repositories held out.
+
+| First guess on brand-new tasks | AUC | Compute | Agents above full runs |
+| --- | --- | --- | --- |
+| Jev's answers (section 13) | 0.75 | 96.6% | 11 of 37 |
+| A head trained on Jev's states | 0.76 | 94.3% | 6 |
+| Both | 0.76 | **93.6%** (median 87%) | 6 |
+| Both + the hand-made columns | 0.77 | **92.0%** (median 86%) | 5 |
+| One state (issue and fix, three quarters deep), picked after looking | 0.78 | 90.2% | 4 |
+| One cheap scout | 0.82 | 76.7% | 3 |
+| One cheap scout + Jev's answers and states | 0.84 | 74.7% | 3 |
+| Three cheap scouts, with or without Jev | 0.88 | 65.7–65.8% | 2 |
+
+- **Training a head doubles Jev's saving on brand-new tasks,** from 3% to 6–8%, with coverage at
+  95%.
+- **It is still far from one cheap scout.** It adds 2 points to one scout and nothing to three.
+- **The head saw only Verified.** Training it across benchmarks needs SWE-rebench's issue texts,
+  which are not on disk.
+
+**Jev reading the agent's progress.** At every step of the 99 graded runs, Jev read:
+- the issue;
+- the agent's earlier commands, one line each;
+- its last five turns in full;
+- the files it had changed.
+
+It answered "Is the agent on track to resolve the issue?". Shown the reference fix as well, it also
+answered "Has the agent already found the code that the reference fix changes?".
+
+How well each answer foretells the run's result, as AUC across runs:
+
+| Share of the run | 10% | 25% | 50% | 75% | 90% |
+| --- | --- | --- | --- | --- | --- |
+| On track? | 0.72 | 0.76 | 0.59 | 0.76 | 0.84 |
+| Found the reference fix's code? | 0.61 | 0.71 | 0.75 | 0.80 | 0.87 |
+| For scale: the known-task predictor | 0.88 | 0.88 | 0.89 | 0.88 | 0.89 |
+
+Compute, as means over 20 fold seeds. The placebo is section 13's:
+
+| Added to the recalibrated predictor | Jev's tokens, as a share of the agent's | Known tasks | New tasks |
+| --- | --- | --- | --- |
+| Nothing (section 5) | | 57.8% | 88.2% |
+| Placebo | | 57.1% | 89.9% |
+| On track?, every step, Jev's tokens not counted | 13% | **54.4%** | 93.1% |
+| Both questions, every step, not counted | 29% | 53.6% | 92.5% |
+| On track?, every step, Jev's tokens counted | 13% | 62.1% | 106% |
+| On track?, every 5th step, counted | 2.6% | 58.1% | 92.0% |
+| On track?, every 10th step, counted | 1.3% | 57.0% | 89.0% |
+
+- **This is the first mid-run signal that helps.** On known tasks "on track?" beats the placebo in
+  all 20 seeds, by 2.7 points on average. The agent's messages show where it is heading before its
+  code is right.
+- **It costs more than it saves.**
+  - Asked at every step, Jev's prompts come to 13% of the agent's tokens; counting them, compute
+    rises to 62.1%.
+  - Asked every 5th or 10th step, Jev costs 1 to 3%, but the gain goes too.
+  - It would pay only where a Jev token costs less than about 0.44 of an agent token, such as a
+    cheap self-hosted Jev beside an expensive agent behind an API.
+  - Prompt caching makes the agent's tokens cheaper, which moves this the wrong way.
+- **On new tasks it does not help.** A running mean of the last five answers removes the harm but
+  adds nothing (88.2% with both questions).
+- **One lead needs another set of runs.**
+  - "Found the reference fix's code?", asked every 10th step, brings new tasks to 79.9% with its
+    tokens counted, better in all 20 seeds.
+  - Asking it more often makes compute worse (every 5th step 92.3%, every step 113%, both counted),
+    and every setting here was chosen on these same 100 runs.
+
 ## What this means
 
 Early stopping saves compute for a new agent with a fair score whenever its tasks have been run
@@ -596,21 +765,30 @@ A third lever is independent of the estimator. Prompt caching reuses each run's 
 cuts its cost about six-fold, and early stopping's saving holds on top (section 12).
 
 Reading the task, with hand-made features, an LLM's rating or an LLM's embedding, does not replace
-earlier results. Neither do mid-run tests or a reading of the agent's diff.
+earlier results. Jev, a one-pass decision model, is the first reader of the task to save anything
+on brand-new tasks: 3 to 4% on average, and 6 to 8% with a head trained on its states. That is far
+short of one cheap scout. Mid-run tests and readings of the agent's diff save nothing, even when
+the reading is good: their signal comes too late in the run. Reading the agent's messages does
+come early enough to help on known tasks, but at every step it costs more than it saves.
 
 ## What to try next
 
 1. **Calibration learned during the evaluation, with a floor.** Section 8 says the calibration has
    to come from the same benchmark. In a live run that means the first finished runs, which are
    not a random sample. It needs a test in the live plug-in, with a guard for near-zero solvers.
-2. **A Jev-style decision model distilled from the agents' outcomes.** That means a frozen Qwen
-   backbone and a minimal head, trained on many benchmarks' tasks rather than Verified's 400. Or
-   an actual Jev-style model such as JEV-35B, asked zero-shot. Section 7's readers (8B and 32B
-   embeddings, 30B and 32B raters) all stop near AUC 0.72.
+2. **A Jev head trained across benchmarks.** Trained on Verified alone, a head on JEV-27B's states
+   reads tasks at AUC 0.76 to 0.77 (section 14); one cheap scout reaches 0.82. More benchmarks' tasks might
+   close part of that gap, but SWE-rebench's issue texts would have to be downloaded first.
 3. **More live seeded runs.** Run other arms and several runs each, to measure compute live. Try
    calibration learned during the run (Vedanti's online correction) instead of from another arm.
-4. **A model that judges the agent's diff,** for example an LLM reading the diff and the issue. The
-   restarts say the signal is there, and location features are not enough (section 10).
+4. **A cheaper progress reader.** "Is the agent on track?" helps on known tasks, but asking Jev at
+   every step costs more than it saves (section 14). Options:
+   - a smaller reader such as JEV-9B;
+   - asking only when the predictor is unsure;
+   - a reader that keeps its cache from one step to the next, as the agent's server does.
+
+   Separately, confirm section 14's lead, "found the reference fix's code?" asked every 10th step,
+   on another arm's runs.
 5. **A feature choice fixed in advance for small training sets,** prompted by section 9's static
    columns.
 
@@ -626,7 +804,11 @@ earlier results. Neither do mid-run tests or a reading of the agent's diff.
   cost about a tenth of the agent runs. The whole live part cost about $16 on Modal.
 - **Restarts restore only the repository.**
 - **The cheapest scouts are cheapest in tokens.** Dollar costs depend on prices.
-- **LLM ratings on Verified may be partly memory** (section 7).
+- **LLM ratings on Verified may be partly memory** (section 7). So may Jev's (section 13): its
+  Qwen backbone has likely seen these public issues and fixes.
+- **Sections 13 and 14's mid-run results come from one model's 99 runs.** Each variant's best
+  setting of the stopping policy is chosen on the same runs, so single surprising results need other
+  runs to confirm them.
 - **Section 8's finished tasks are random,** unlike the runs a live evaluation finishes.
 - **Section 11 is one live run of one arm.**
 
@@ -692,6 +874,29 @@ python -I predictor/new_tasks.py new --priors 0 --task-cols patch tests issue hi
 for m in verified rebench cross crossown; do python -I predictor/similar_agents_general.py $m --priors 3; done
 # Section 12
 python -I predictor/cache_cost.py costs && python -I predictor/cache_cost.py rescore
+# Section 13: build the requests, copy them with predictor/ to the cluster copy, run there, copy the
+# answers (data/predictor/jev/<set>_<tag>.jsonl) back. JEV_DIR and JEV_VENV point at a local copy of
+# the checkpoint and a vLLM >= 0.31 environment
+python -I predictor/jev_judge.py prepare
+for s in tasks diffs; do sbatch -p <partition> --qos=<qos> --account=<account> --gres=gpu:1 \
+  --constraint="<80 GB or larger>" predictor/babel_llm.sh jev $s; done   # JEV_TAG=j9 with JEV-9B
+for t in j27 j9; do python -I predictor/jev_judge.py table --tag $t; python -I predictor/jev_judge.py gain --tag $t; done
+python -I predictor/task_features.py build && python -I predictor/task_features.py check
+python -I predictor/new_tasks.py new --priors 0 --task-cols jev27 --guess-as offset
+python -I predictor/new_tasks.py new --priors 0 --task-cols patch tests issue hints jev27 --guess-as offset
+python -I predictor/new_tasks.py new --priors 0 --task-cols jev27 --guess-as feature
+for k in 1 3; do for g in offset feature; do
+  python -I predictor/new_tasks.py new --priors $k --scouts cheapest --task-cols jev27 --guess-as $g; done; done
+# Section 14: the states (an 80 GB GPU, --mem=128G) and the progress questions, on the cluster as above
+python -I predictor/jev_judge.py prepare --sets progress   # -> progress.jsonl, found.jsonl
+sbatch ... --mem=128G predictor/babel_llm.sh jev-embed      # -> data/predictor/jev/embed_j27.npz
+for s in progress found; do sbatch ... predictor/babel_llm.sh jev $s; done
+python -I predictor/jev_judge.py embed-table && python -I predictor/task_features.py build && python -I predictor/task_features.py check
+for g in jevemb "jev27 jevemb" "patch tests issue hints jev27 jevemb" jevemb_p48; do
+  python -I predictor/new_tasks.py new --priors 0 --task-cols $g --guess-as offset; done
+for k in 1 3; do python -I predictor/new_tasks.py new --priors $k --scouts cheapest --task-cols jev27 jevemb --guess-as feature; done
+python -I predictor/jev_judge.py progress && python -I predictor/jev_judge.py progress --smooth 5
+for n in 1 5 10; do python -I predictor/jev_judge.py progress --every $n --charge; done
 # Score every predictions file of sections 7 to 9 with evaluate.py (names as above), then:
 python -I predictor/similar_agents.py summary && python -I predictor/similar_agents_early.py summary
 python -I predictor/similar_agents_general.py summary && python -I predictor/new_tasks_rebench.py summary
@@ -715,3 +920,4 @@ python -I predictor/new_tasks.py summary
 | `code_reader.py` | Features of the agent's diff against the reference patch, mid-run |
 | `seeded_runtime.py` | The plug-in's runtime for a seeded benchmark, and its offline check |
 | `cache_cost.py` | What prompt caching does to a run's cost, and early stopping re-scored with cached costs |
+| `jev_judge.py` | Jev's one-pass decisions on tasks, the agent's diffs and its progress; the states its head reads; `table`, `gain`, `progress` score them |

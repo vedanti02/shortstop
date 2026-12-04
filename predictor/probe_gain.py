@@ -111,7 +111,12 @@ def with_probe(rows: pd.DataFrame, base: np.ndarray, seed: int, probe: bool = Tr
     with probe=False on logit base alone, which only recalibrates the predictor to this agent."""
     z = np.log(np.clip(base, 1e-4, 1 - 1e-4) / (1 - np.clip(base, 1e-4, 1 - 1e-4)))
     columns = [z, (rows["probe"] == 1).to_numpy(), (rows["probe"] == 0).to_numpy()] if probe else [z]
-    X = np.column_stack(columns).astype(float)
+    return cross_fit(rows, np.column_stack(columns).astype(float), seed)
+
+
+def cross_fit(rows: pd.DataFrame, X: np.ndarray, seed: int) -> np.ndarray:
+    """Out-of-fold predictions of a logistic regression of the outcome on X: 5 folds of tasks, each
+    run weighted equally, so no run's own outcome sets its predictions (also jev_judge.py gain)."""
     y = rows["outcome"].to_numpy()
     w = 1 / rows.groupby("task_id")["k"].transform("size").to_numpy()
     tasks = np.array(sorted(rows["task_id"].unique()))

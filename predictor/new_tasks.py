@@ -77,6 +77,9 @@ VALID_TASK_SHARE = 0.2
 # llm takes every LLM column (llm_difficulty.py); plain and geval one kind each, so use llm or the others.
 TASK_GROUPS = {"patch": "p_", "tests": "t_", "issue": "i_", "hints": "h_", "human": "hd_", "llm": "l_",
                "plain": "l_plain_", "geval": "l_g_", "geval32": "l_q32_", "emb": "e_",
+               "jev": "j_", "jev27": "j_j27_", "jev9": "j_j9_",  # jev_judge.py, by checkpoint
+               "jevemb": "je_",  # the states JEV-27B's head reads (jev_judge.py embed), for a head of our own
+               "jevemb_p48": "je_patch_48_",  # one prompt and layer of those: the best of four, picked after looking
                # one embedding layer each (llm_embed.py): the best of three, picked after looking
                "emb8": "e_q8_36_", "emb32": "e_q32_48_"}
 TASK_TABLE = Path("data/predictor/new_tasks/task_features.pkl")

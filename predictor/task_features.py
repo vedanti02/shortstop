@@ -24,6 +24,9 @@ Groups (column prefix), as new_tasks.py --task-cols names them:
     geval32 (l_q32_) the same from Qwen3-32B (babel_llm.sh geval32)
     emb    (e_)   principal components of an open model's embedding of the task (llm_embed.py),
                   added for every data/predictor/new_tasks/llm_embed_<tag>.csv
+    jev    (j_)   Jev's one-pass decisions (jev_judge.py): P(an agent resolves it) and an expected
+                  0-5 difficulty, from the issue or with the reference fix, for every
+                  data/predictor/new_tasks/jev_ratings_<tag>.csv
 
 `check` fits a ridge regression of each task's solve-rate logit (among the other agents) on one
 group at a time, holding out repositories in the folds of new_tasks.py, and reports the AUC of
@@ -138,6 +141,10 @@ def build(source: str) -> None:
         table = table.join(pd.read_csv(llm, index_col="task").filter(like="l_"))
     for path in sorted(TASK_TABLE.parent.glob("llm_embed_*.csv")):  # llm_embed.py table
         table = table.join(pd.read_csv(path, index_col="task").filter(like="e_"))
+    for path in sorted(TASK_TABLE.parent.glob("jev_ratings_*.csv")):  # jev_judge.py table
+        table = table.join(pd.read_csv(path, index_col="task").filter(like="j_"))
+    for path in sorted(TASK_TABLE.parent.glob("jev_embed_*.csv")):  # jev_judge.py embed-table
+        table = table.join(pd.read_csv(path, index_col="task").filter(regex="^je_"))
     TASK_TABLE.parent.mkdir(parents=True, exist_ok=True)
     table.to_pickle(TASK_TABLE)
     print(table.drop(columns="issue_text").describe().T.round(2).to_string())
@@ -176,6 +183,22 @@ def check(data: Path) -> None:
         groups.pop("emb")
     for single_layer in ("emb8", "emb32"):  # repeated in the per-layer groups above
         groups.pop(single_layer, None)
+    if groups.get("jev"):
+        for col in groups["jev"]:
+            groups[f"jev: {col}"] = [col]
+        for name in ("jev27", "jev9"):  # one checkpoint at a time, alone and with the hand-made columns
+            if groups.get(name):
+                groups[f"patch + tests + issue + hints + {name}"] = groups["patch + tests + issue + hints"] + groups[name]
+        groups.pop("jev")
+    if groups.get("jevemb"):  # a head of our own on JEV-27B's states, per prompt and layer, then with the rest
+        for prompt in ("issue", "patch"):
+            for layer in sorted({c.split("_")[2] for c in groups["jevemb"]}):
+                cols = [c for c in groups["jevemb"] if c.startswith(f"je_{prompt}_{layer}_")]
+                if cols:
+                    groups[f"jev states: {prompt}, {layer}"] = cols
+        groups["jev27 + jevemb"] = groups.get("jev27", []) + groups["jevemb"]
+        groups["patch + tests + issue + hints + jev27 + jevemb"] = (groups["patch + tests + issue + hints"]
+                                                                   + groups.get("jev27", []) + groups["jevemb"])
     groups = {name: cols for name, cols in groups.items() if cols}
 
     rows = []

@@ -9,8 +9,14 @@
 #   embed8   llm_embed_q8.npz   Qwen3-8B hidden states (a 48 GB GPU)
 #   embed32  llm_embed_q32.npz  Qwen3-32B hidden states (an 80 GB GPU)
 #   geval32  llm_geval_q32.jsonl  Qwen3-32B on vLLM, G-Eval rubric without thinking (an 80 GB GPU)
+#   jev tasks|diffs|progress|found  data/predictor/jev/<set>_<tag>.jsonl  autotrust/JEV-27B decisions on vLLM
+#            (jev_judge.py; an 80 GB GPU)
+#   jev-embed  data/predictor/jev/embed_<tag>.npz  the states JEV's head reads, in transformers (an 80 GB
+#            GPU and about 128 GB of host memory: --mem=128G)
 # A model needs a complete snapshot in the cache (config.json and its shards); the job stops if not.
-# Environment overrides: HUB (model cache), UV, PY (a Python matching the cached wheels), SCRATCH_DIR.
+# Environment overrides: HUB (model cache), UV, PY (a Python matching the cached wheels), SCRATCH_DIR;
+# for jev, JEV_DIR (a local copy of the checkpoint with adapter_vllm/), JEV_VENV (a vLLM >= 0.31
+# environment: JEV's qwen3_5_text config is newer than the vLLM pinned above) and JEV_TAG.
 #SBATCH -J llm_difficulty
 #SBATCH -c 8
 #SBATCH --mem=64G
@@ -61,8 +67,44 @@ case "${1:-}" in
         --env "local_${SLURM_JOB_ID}.env" --base-var LOCAL_BASE --key-var LOCAL_KEY \
         --source data/verified.parquet --max-tokens 700 --workers 16 --wait-minutes 40
     ;;
+  jev)  # JEV-27B in bf16 is 54 GB: an 80 GB GPU. Requests from jev_judge.py prepare, copied alongside
+    set_name=${2:?usage: babel_llm.sh jev tasks|diffs}
+    JEV_DIR=${JEV_DIR:-/data/user_data/$USER/models/JEV-27B}
+    JEV_VENV=${JEV_VENV:-/data/user_data/$USER/.vllm031-venv}
+    tag=${JEV_TAG:-j27}
+    [ -f "$JEV_DIR/config.json" ] && [ -f "$JEV_DIR/adapter_vllm/decision_head.json" ] \
+        || { echo "no JEV checkpoint with adapter_vllm/ at $JEV_DIR" >&2; exit 3; }
+    [ -x "$JEV_VENV/bin/python" ] || { echo "no vLLM environment at $JEV_VENV" >&2; exit 3; }
+    export VLLM_CACHE_ROOT=$SCRATCH/vllm_cache TRITON_CACHE_DIR=$SCRATCH/triton_cache
+    port=$((8100 + SLURM_JOB_ID % 500))
+    "$JEV_VENV/bin/python" -m vllm.entrypoints.openai.api_server --model "$JEV_DIR" --served-model-name jev \
+        --host 127.0.0.1 --port "$port" --max-model-len 32768 --gpu-memory-utilization 0.92 --dtype bfloat16 \
+        --enforce-eager --enable-lora --max-lora-rank 32 --lora-modules "jev-decision=$JEV_DIR/adapter_vllm" \
+        --logprobs-mode processed_logprobs > "vllm_${SLURM_JOB_ID}.log" 2>&1 &
+    server=$!
+    trap 'kill $server 2>/dev/null' EXIT
+    for _ in $(seq 1 240); do  # up to 40 minutes, but stop at once if the server dies (a node's CUDA can fail)
+        curl -sf "http://127.0.0.1:$port/v1/models" > /dev/null && break
+        kill -0 "$server" 2>/dev/null || { echo "vLLM exited:" >&2; tail -20 "vllm_${SLURM_JOB_ID}.log" >&2; exit 4; }
+        sleep 10
+    done
+    "$JEV_VENV/bin/python" -I predictor/jev_judge.py decide --requests "data/predictor/jev/$set_name.jsonl" \
+        --out "data/predictor/jev/${set_name}_$tag.jsonl" --endpoint "http://127.0.0.1:$port/v1" \
+        --jev-dir "$JEV_DIR" --workers 16 --wait-minutes 40
+    ;;
+  jev-embed)  # the states JEV's head reads, for training a head on outcomes; 54 GB of weights, host RAM too
+    JEV_DIR=${JEV_DIR:-/data/user_data/$USER/models/JEV-27B}
+    JEV_VENV=${JEV_VENV:-/data/user_data/$USER/.vllm031-venv}
+    tag=${JEV_TAG:-j27}
+    [ -f "$JEV_DIR/head.safetensors" ] && [ -f "$JEV_DIR/adapter/adapter_config.json" ] \
+        || { echo "no JEV checkpoint with adapter/ and head.safetensors at $JEV_DIR" >&2; exit 3; }
+    check=()
+    [ -f "data/predictor/jev/tasks_$tag.jsonl" ] && check=(--check "data/predictor/jev/tasks_$tag.jsonl")
+    "$JEV_VENV/bin/python" -I predictor/jev_judge.py embed --requests data/predictor/jev/tasks.jsonl \
+        --out "data/predictor/jev/embed_$tag.npz" --jev-dir "$JEV_DIR" "${check[@]}"
+    ;;
   *)
-    echo "usage: babel_llm.sh embed8|embed32|geval32" >&2
+    echo "usage: babel_llm.sh embed8|embed32|geval32|jev tasks|diffs|progress|found|jev-embed" >&2
     exit 2
     ;;
 esac
