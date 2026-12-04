@@ -10,6 +10,9 @@ run swebench's eval script, and grade the log with swebench's get_eval_report. E
 sandbox is terminated when its task is done. Logs go to <out>/logs/<run-id>/<task>/.
 The report is written either way; the script exits with an error if any task could not be
 graded (listed under error_ids).
+
+With --dataset nebius/SWE-rebench it grades SWE-rebench tasks: each task's own image and its
+test command and log parser from the dataset (rebench.py).
 """
 
 from __future__ import annotations
@@ -22,12 +25,14 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable, Protocol
 
+import rebench
 from swebench.harness.grading import get_eval_report
 
 REPO = Path(__file__).resolve().parent.parent
 DATASET = "princeton-nlp/SWE-bench_Verified"
 SANDBOX_TIMEOUT_SECONDS = 30 * 60
 UNRESOLVED = {"resolved": False, "patch_successfully_applied": False}
+IMAGES: dict[str, str] = {}  # task -> image, for datasets whose tasks name their own (SWE-rebench)
 
 
 class Sandbox(Protocol):
@@ -43,7 +48,8 @@ class ModalSandbox:
         import modal
 
         name = instance_id.replace("__", "_1776_").lower()
-        image = modal.Image.from_registry(f"docker.io/swebench/sweb.eval.x86_64.{name}:latest")
+        ref = IMAGES.get(instance_id, f"docker.io/swebench/sweb.eval.x86_64.{name}:latest")
+        image = modal.Image.from_registry(ref)
         app = modal.App.lookup("shortstop-eval", create_if_missing=True)
         self.sandbox = modal.Sandbox.create(image=image, app=app, timeout=SANDBOX_TIMEOUT_SECONDS, cpu=2)
 
@@ -125,7 +131,13 @@ def load_specs(dataset: str, instance_ids: list[str]) -> list:
     from swebench.harness.test_spec.test_spec import make_test_spec
     from swebench.harness.utils import load_swebench_dataset
 
-    return [make_test_spec(inst) for inst in load_swebench_dataset(dataset, "test", instance_ids)]
+    instances = load_swebench_dataset(dataset, "test", instance_ids)
+    if rebench.is_rebench(dataset):  # tasks swebench does not know: their own images and specs
+        conflicts = rebench.register(instances)
+        if conflicts:
+            print(f"{conflicts} tasks share a repo and version with a different test command; the first is used")
+        IMAGES.update({inst["instance_id"]: rebench.image_for(inst) for inst in instances})
+    return [make_test_spec(inst) for inst in instances]
 
 
 def main(argv: list[str] | None = None) -> None:

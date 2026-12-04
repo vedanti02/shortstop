@@ -90,6 +90,9 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--runtime", type=Path, default=Path("data/predictor/runtime/all"),
                         help="the models to check (openhands_predictor.py exports OpenHands-trained ones)")
     parser.add_argument("--name", default="openhands", help="output: results/<name>_{signal,designs}.csv")
+    parser.add_argument("--calibrations", nargs="+", default=CALIBRATIONS,
+                        choices=[*CALIBRATIONS, "cross-fit slope", "cross-fit frozen", "cross-fit guarded"],
+                        help="'cross-fit slope' also fits a slope in [0, 1] (runtime.logit_line)")
     parser.add_argument("--kappas", type=Path, default=RESULTS / "cost_aware.csv",
                         help="tuned kappas; the tracking policy uses the most common one")
     return parser.parse_args(argv)
@@ -110,8 +113,9 @@ def main() -> None:
     print(f"{len(runs)} runs in batches of {args.batch} ({with_gold} with a gold patch), {len(pred)} step "
           f"prefixes, median {steps.median():.0f} steps per run; largest gap to Runtime.predict on 3 runs: {gap:.1e}")
 
-    variants = {c: calibrate(pred, c) for c in CALIBRATIONS}
-    sig = pd.concat([signal(variants[c][0], c) for c in ["as trained", "cross-fit"]], ignore_index=True)
+    cals = args.calibrations
+    variants = {c: calibrate(pred, c) for c in cals}
+    sig = pd.concat([signal(variants[c][0], c) for c in cals if c != "oracle"], ignore_index=True)
     sig.to_csv(RESULTS / f"{args.name}_signal.csv", index=False)
     cols = ["brier_0.0", "brier_0.25", "brier_0.5", "brier_0.75", "auc_0.0", "auc_0.5"]
     ref = pd.read_csv(RESULTS / "lgbm_gold_loao_signal.csv")
@@ -124,8 +128,8 @@ def main() -> None:
               "cost-aware": float(rt.meta["kappa"])}
     agents = sorted(pred["agent"].unique())
     jobs = [(a, *run_arrays(variants[c][0][variants[c][0]["agent"] == a]), kappas, args.replicates, [], i, [50])
-            for c in CALIBRATIONS for i, a in enumerate(agents)]
-    labels = [c for c in CALIBRATIONS for _ in agents]
+            for c in cals for i, a in enumerate(agents)]
+    labels = [c for c in cals for _ in agents]
     with Pool(args.workers) as pool:
         out = pool.map(simulate, jobs)
     des = pd.DataFrame([{"calibration": c, **row} for c, rows in zip(labels, out) for row in rows])
@@ -135,10 +139,11 @@ def main() -> None:
     print(f"\n2. One batch at a time ({args.replicates} resampled replicates; kappa {kappas['tracking']:.3f} "
           f"tracking, {kappas['cost-aware']:.3f} learned cost): compute for the reported width (coverage)")
     print(f"   {'':30s}" + "".join(f"{a.removeprefix('openhands-'):>16s}" for a in agents) + "   37 agents, 500 tasks")
-    for c in CALIBRATIONS:
+    for c in cals:
         shifts = variants[c][1]
         note = ", ".join(" / ".join(f"{d:+.2f}" for d in shifts[a]) for a in agents) if shifts else ""
-        print(f"   {c}" + (f" (shifts: {note})" if note else ""))
+        kind = "slopes" if c == "cross-fit slope" else "shifts"
+        print(f"   {c}" + (f" ({kind}: {note})" if note else ""))
         for label, key in SHOWN.items():
             q, r = select(des[des["calibration"] == c], *key).set_index("agent"), select(ref, *key)
             cells = "".join(f"{q.loc[a, 'relative_compute_reported']:9.0%} ({q.loc[a, 'coverage']:.0%})" for a in agents)
