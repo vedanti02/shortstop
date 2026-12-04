@@ -370,7 +370,7 @@ fix. Details are in [results/live_warm_start.md](results/live_warm_start.md).
 ## H. What the literature says
 
 A survey of about 65 sources covered IRT, tinyBenchmarks, agent benchmarks and estimation. The full
-report is kept outside the repository.
+review is [LITERATURE.md](LITERATURE.md).
 - **IRT and tinyBenchmarks.** These run about 100 chosen tasks and fill in the rest from an IRT
   model. They are about 2 points off for models like those they were fitted on, and give no
   intervals. For a model stronger than all of those, they do 5–16% worse than random sampling (Zhang,
@@ -413,6 +413,8 @@ report is kept outside the repository.
     them.
   - [results/live_seeded_search.md](results/live_seeded_search.md): the Dec 3 live run.
   - [results/live_warm_start.md](results/live_warm_start.md): the Dec 4 live runs and the outage.
+  - [LITERATURE.md](LITERATURE.md): the literature review on IRT, tinyBenchmarks, TITRATE and
+    estimation.
 - **Scripts** (`predictor/`). `new_tasks.py`, `task_features.py`, `related_runs.py`, `probes.py`,
   `probe_gain.py`, `restarts.py`, `llm_difficulty.py`, `llm_embed.py`, `babel_llm.sh`,
   `similar_agents*.py`, `new_tasks_rebench.py`, `code_reader.py`, `seeded_runtime.py`,
