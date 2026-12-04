@@ -8,6 +8,12 @@ in train_lgbm.py --split loao, and the "all" row (k = 36) trains as that script 
 rows get a solve rate from k agents other than their own, drawn from the training agents; a held-out agent gets
 one from k agents drawn from all the others. Two draws for k = 1 to 10.
 
+The tasks themselves are not held out: the training agents ran the same 500 tasks, so even at
+k = 0 the model has seen each task's gold-patch features with other agents' outcomes. These rows
+measure known tasks with a solve rate from only k agents, not a benchmark nobody has run. With the
+tasks held out as well, k = 0 saves nothing (100% of full-run compute; Deepika's
+predictor/NEW_TASKS.md, section 1).
+
 Output: predictor/results/warm_start_lgbm.csv
 """
 

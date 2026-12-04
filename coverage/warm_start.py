@@ -9,6 +9,12 @@ solve rate measured on only k other agents (k = 0 drops it), drawn at random, th
 agent. Training matches: each training run's solve rate comes from k agents other than its own,
 so the model learns how far to trust a rate from k agents.
 
+The tasks themselves are not held out: the training agents ran the same 500 tasks, so even at
+k = 0 the model has seen each task's features with other agents' outcomes. These rows
+measure known tasks with a solve rate from only k agents, not a benchmark nobody has run. With the
+tasks held out as well, k = 0 saves nothing (100% of full-run compute; Deepika's
+predictor/NEW_TASKS.md, section 1).
+
 The predictor is the stand-in (standin_predictor.py), retrained for every agent, k and draw.
 Compute is exact (stopping.exact_moments) for tracking, kappa 0.5, floor 0.05, the experiments'
 cheapest tracking setting, and for one-shot at q = 0.2. Coverage is from 400 replays.
