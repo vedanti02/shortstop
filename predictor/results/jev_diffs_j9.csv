@@ -1,0 +1,3 @@
+Jev reads,diffs,AUC for the tests' grade,AUC for the run's outcome,"AUC for the outcome, diffs whose tests fail","AUC for the outcome, each run's last diff","mean P(true), passing diffs","mean P(true), failing diffs"
+the issue and the diff,751,0.7663310168770388,0.6653588713829679,0.49260438937126405,0.717420814479638,0.6936596852713239,0.47713210897510183
++ the reference fix and tests,751,0.8057155013473265,0.7790649778601586,0.7023430341637942,0.8316742081447964,0.7389894734579553,0.48900582217929495

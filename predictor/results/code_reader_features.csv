@@ -1,0 +1,103 @@
+share of run,measure,value
+0.25,runs with a diff,0.33
+0.25,runs with a source change,0.16000000000000003
+0.25,runs with a probe,0.33
+0.25,"ref_files: mean, passing runs",0.11764705882352941
+0.25,"ref_files: mean, failing runs",0.16666666666666666
+0.25,ref_files: AUC,0.46969696969696967
+0.25,"file_jaccard: mean, passing runs",0.11764705882352941
+0.25,"file_jaccard: mean, failing runs",0.16666666666666666
+0.25,file_jaccard: AUC,0.46969696969696967
+0.25,"hunk_overlap: mean, passing runs",0.058823529411764705
+0.25,"hunk_overlap: mean, failing runs",0.10394327894327894
+0.25,hunk_overlap: AUC,0.4554367201426025
+0.25,"size_ratio: mean, passing runs",0.055334459644639476
+0.25,"size_ratio: mean, failing runs",-0.03440358568542091
+0.25,size_ratio: AUC,0.5285204991087344
+0.25,"no_source: mean, passing runs",0.8823529411764706
+0.25,"no_source: mean, failing runs",0.8181818181818182
+0.25,no_source: AUC,0.5320855614973261
+0.25,"stale: mean, passing runs",0.21425943860495897
+0.25,"stale: mean, failing runs",0.39769715115990073
+0.25,stale: AUC,0.4329322638146168
+0.25,tests not passing yet: runs (passing later),100 (34)
+0.25,tests not passing yet: ref_files AUC,0.46969696969696967
+0.25,tests not passing yet: file_jaccard AUC,0.46969696969696967
+0.25,tests not passing yet: hunk_overlap AUC,0.4554367201426025
+0.25,tests not passing yet: size_ratio AUC,0.5285204991087344
+0.25,tests not passing yet: no_source AUC,0.5320855614973261
+0.25,tests not passing yet: stale AUC,0.4329322638146168
+0.25,"tests not passing yet: AUC of known tasks, recalibrated",0.8600713012477719
+0.25,"tests not passing yet: AUC of known tasks, recalibrated + probe",0.874331550802139
+0.25,"tests not passing yet: AUC of known tasks, recalibrated + probe + code",0.8694295900178254
+0.25,"tests not passing yet: AUC of new tasks, recalibrated",0.7036541889483067
+0.25,"tests not passing yet: AUC of new tasks, recalibrated + probe",0.7290552584670231
+0.25,"tests not passing yet: AUC of new tasks, recalibrated + probe + code",0.7067736185383244
+0.5,runs with a diff,0.78
+0.5,runs with a source change,0.5900000000000001
+0.5,runs with a probe,0.78
+0.5,"ref_files: mean, passing runs",0.4411764705882353
+0.5,"ref_files: mean, failing runs",0.5423881673881674
+0.5,ref_files: AUC,0.44095365418894833
+0.5,"file_jaccard: mean, passing runs",0.4411764705882353
+0.5,"file_jaccard: mean, failing runs",0.5423881673881674
+0.5,file_jaccard: AUC,0.44095365418894833
+0.5,"hunk_overlap: mean, passing runs",0.37745098039215685
+0.5,"hunk_overlap: mean, failing runs",0.3018032893032893
+0.5,hunk_overlap: AUC,0.5184937611408199
+0.5,"size_ratio: mean, passing runs",-0.020873888159842376
+0.5,"size_ratio: mean, failing runs",-0.06720606434370853
+0.5,size_ratio: AUC,0.500222816399287
+0.5,"no_source: mean, passing runs",0.5588235294117647
+0.5,"no_source: mean, failing runs",0.3333333333333333
+0.5,no_source: AUC,0.6127450980392157
+0.5,"stale: mean, passing runs",0.6302127722393511
+0.5,"stale: mean, failing runs",0.8639917059138941
+0.5,stale: AUC,0.4235739750445633
+0.5,tests not passing yet: runs (passing later),86 (23)
+0.5,tests not passing yet: ref_files AUC,0.30296756383712903
+0.5,tests not passing yet: file_jaccard AUC,0.30296756383712903
+0.5,tests not passing yet: hunk_overlap AUC,0.37336093857832986
+0.5,tests not passing yet: size_ratio AUC,0.5579710144927537
+0.5,tests not passing yet: no_source AUC,0.738440303657695
+0.5,tests not passing yet: stale AUC,0.38716356107660455
+0.5,"tests not passing yet: AUC of known tasks, recalibrated",0.8447204968944099
+0.5,"tests not passing yet: AUC of known tasks, recalibrated + probe",0.8674948240165631
+0.5,"tests not passing yet: AUC of known tasks, recalibrated + probe + code",0.8854382332643203
+0.5,"tests not passing yet: AUC of new tasks, recalibrated",0.7356797791580401
+0.5,"tests not passing yet: AUC of new tasks, recalibrated + probe",0.7405106970324361
+0.5,"tests not passing yet: AUC of new tasks, recalibrated + probe + code",0.7632850241545893
+0.75,runs with a diff,0.95
+0.75,runs with a source change,0.85
+0.75,runs with a probe,0.95
+0.75,"ref_files: mean, passing runs",0.8529411764705882
+0.75,"ref_files: mean, failing runs",0.6484487734487735
+0.75,ref_files: AUC,0.6209893048128342
+0.75,"file_jaccard: mean, passing runs",0.8529411764705882
+0.75,"file_jaccard: mean, failing runs",0.6484487734487735
+0.75,file_jaccard: AUC,0.6209893048128342
+0.75,"hunk_overlap: mean, passing runs",0.7450980392156863
+0.75,"hunk_overlap: mean, failing runs",0.4079415954415954
+0.75,hunk_overlap: AUC,0.6878342245989305
+0.75,"size_ratio: mean, passing runs",-0.18746649454765554
+0.75,"size_ratio: mean, failing runs",-0.16739945181465743
+0.75,size_ratio: AUC,0.5102495543672014
+0.75,"no_source: mean, passing runs",0.08823529411764706
+0.75,"no_source: mean, failing runs",0.18181818181818182
+0.75,no_source: AUC,0.45320855614973254
+0.75,"stale: mean, passing runs",1.360825891090777
+0.75,"stale: mean, failing runs",1.1293417703973192
+0.75,stale: AUC,0.589795008912656
+0.75,tests not passing yet: runs (passing later),69 (6)
+0.75,tests not passing yet: ref_files AUC,0.4285714285714286
+0.75,tests not passing yet: file_jaccard AUC,0.4285714285714286
+0.75,tests not passing yet: hunk_overlap AUC,0.5
+0.75,tests not passing yet: size_ratio AUC,0.5013227513227514
+0.75,tests not passing yet: no_source AUC,0.6547619047619049
+0.75,tests not passing yet: stale AUC,0.35978835978835977
+0.75,"tests not passing yet: AUC of known tasks, recalibrated",0.8571428571428572
+0.75,"tests not passing yet: AUC of known tasks, recalibrated + probe",0.8148148148148148
+0.75,"tests not passing yet: AUC of known tasks, recalibrated + probe + code",0.8333333333333334
+0.75,"tests not passing yet: AUC of new tasks, recalibrated",0.7354497354497355
+0.75,"tests not passing yet: AUC of new tasks, recalibrated + probe",0.6058201058201058
+0.75,"tests not passing yet: AUC of new tasks, recalibrated + probe + code",0.6904761904761905

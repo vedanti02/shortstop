@@ -1,0 +1,14 @@
+,compared with,difference,5%,median,95%,share of resamples where it saves
+"known tasks, recalibrated + code","known tasks, recalibrated",0.04938647947086272,-0.027533636396541307,0.032136759271805704,0.09461228672395174,0.1955
+"known tasks, recalibrated + probe + code","known tasks, recalibrated + probe",0.0839818500859697,0.0006612733727651865,0.051372265761152,0.1063181283470288,0.04
+"known tasks, recalibrated + compact code","known tasks, recalibrated",0.035275448217075844,-0.020864764961760603,0.01691268754250949,0.06267450684157516,0.248
+"known tasks, recalibrated + probe + compact code","known tasks, recalibrated + probe",0.05847061507807472,-0.0006731113615981775,0.036541587750804516,0.08201619118949793,0.062
+"known tasks, recalibrated + compact code, running max (exploratory)","known tasks, recalibrated",0.029343309250470795,-0.028844678366668645,0.010817593978298623,0.057763759545300296,0.335
+"known tasks, recalibrated + probe + compact code, running max (exploratory)","known tasks, recalibrated + probe",0.04890249051728146,0.0025198682766111153,0.038254076317906005,0.06695396316148694,0.0395
+"new tasks, recalibrated + code","new tasks, recalibrated",0.01588710239714375,-0.02243635860907431,0.009160423544713359,0.04897203315849587,0.3055
+"new tasks, recalibrated + probe + code","new tasks, recalibrated + probe",-0.018169757828858324,-0.04370993152334705,-0.00791494813888527,0.019027488337281566,0.702
+"new tasks, recalibrated + compact code","new tasks, recalibrated",0.0034435628570917975,-0.02710802752827502,0.0002042419162027187,0.029475535749056436,0.4935
+"new tasks, recalibrated + probe + compact code","new tasks, recalibrated + probe",-0.003468115908391245,-0.016385339463728145,-0.0016262932254494933,0.03279042876022497,0.665
+"new tasks, recalibrated + compact code, running max (exploratory)","new tasks, recalibrated",-0.006833895255806799,-0.0375123646046824,-0.008827164594230608,0.021101914856089067,0.7095
+"new tasks, recalibrated + probe + compact code, running max (exploratory)","new tasks, recalibrated + probe",0.000512463949523978,-0.008477368612317831,-0.0008020588849608767,0.02638381935982827,0.5925
+probe + code (constant first guess),probe only (constant first guess),-0.038723905428978966,-0.10050125807132061,-0.03462977631489644,0.0005633231135258929,0.8815

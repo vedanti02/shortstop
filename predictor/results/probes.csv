@@ -1,0 +1,25 @@
+measure,share of run,value
+"probe = outcome, where probed",0.1,1.0
+"probe = outcome, no probe counted as fail",0.1,0.66
+runs with a probe,0.1,0.02
+"probe = outcome, where probed",0.25,0.8181818181818182
+"probe = outcome, no probe counted as fail",0.25,0.66
+runs with a probe,0.25,0.33
+"probe = outcome, where probed",0.5,0.8051948051948052
+"probe = outcome, no probe counted as fail",0.5,0.73
+runs with a probe,0.5,0.77
+"probe = outcome, where probed",0.75,0.8842105263157894
+"probe = outcome, no probe counted as fail",0.75,0.89
+runs with a probe,0.75,0.95
+"probe = outcome, where probed",0.9,0.9795918367346939
+"probe = outcome, no probe counted as fail",0.9,0.98
+runs with a probe,0.9,0.98
+"probe = outcome, where probed",1.0,0.9696969696969697
+"probe = outcome, no probe counted as fail",1.0,0.97
+runs with a probe,1.0,0.99
+"settled from, passing runs (quantile 0.25)",,0.5175606641123882
+"settled from, passing runs (quantile 0.5)",,0.6666666666666666
+"settled from, passing runs (quantile 0.75)",,0.7589285714285714
+"settled from, failing runs (quantile 0.25)",,0.0
+"settled from, failing runs (quantile 0.5)",,0.0
+"settled from, failing runs (quantile 0.75)",,0.0

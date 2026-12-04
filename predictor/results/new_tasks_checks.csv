@@ -1,0 +1,16 @@
+check,value,share of tasks
+"new agent passes, after 1 earlier agent passed",0.8072372078895569,
+"new agent passes, after 1 earlier agent failed",0.2744766175746918,
+"new agent passes, overall",0.6118918657302856,
+"new agent passes, after 0 of 3 earlier agents passed",0.10286322981119156,0.2202945945945946
+"new agent passes, after 1 of 3 earlier agents passed",0.42508023977279663,0.13333513513513515
+"new agent passes, after 2 of 3 earlier agents passed",0.7045565843582153,0.23508378378378378
+"new agent passes, after 3 of 3 earlier agents passed",0.8733810186386108,0.41128648648648647
+brand-new first guess: AUC,0.6402023454288289,
+brand-new first guess + the agent's strength in the repository: AUC,0.6686618084229705,
+average compute over a new benchmark's first 1 agents,0.9960590928652935,
+average compute over a new benchmark's first 2 agents,0.9289532052747709,
+average compute over a new benchmark's first 4 agents,0.8174144671815184,
+average compute over a new benchmark's first 6 agents,0.757464373403051,
+average compute over a new benchmark's first 11 agents,0.6903649683890011,
+average compute over a new benchmark's first 20 agents,0.64461838560639,
