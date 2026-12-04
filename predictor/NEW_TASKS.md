@@ -61,6 +61,22 @@ Coverage is how often the 95% interval contains the true resolve rate.
 - **Reading the agent's messages does save, but it costs more than it saves** (section 14).
   - Asked "is the agent on track?" at every step, Jev cuts known-task compute from 57.8% to 54.4%.
   - Its own prompts, though, come to 13% of the agent's tokens.
+- **The agent's own earlier run is the best warm start we tested** (section 15). This is Vedanti's
+  warm start, run live.
+  - A runtime that knows only how the baseline arm did on each task needs 59.7% of full-run compute
+    in replay. That beats 3 scouts (67.3%) and even all 37 agents (63.0%).
+  - Live, its two arms covered the truth with 8–12% of the tokens and with tighter intervals than
+    the scout-seeded runs.
+  - One earlier run is worth more for an agent that repeats itself. Nebius's runs agree on 90% of
+    tasks; the Qwen arm's two runs agree on 77%.
+- **The agent's strength can be learned during the batch** (section 16). This is TITRATE's idea,
+  inside the unbiased estimator.
+  - On 500 tasks it is insurance: no agent costs more than full runs any more (the worst was
+    4.4×), and average compute falls from 51 to 46% and from 67 to 60%.
+  - On 100 tasks it gets only halfway to an earlier run's calibration.
+  - Exploring early does not pay, and coverage dips to 90–93%.
+- **IRT adds nothing on known tasks** (section 17). Rasch difficulty ranks tasks like the solve rate
+  (Spearman 0.999), and a 2PL adds 0.0004 AUC.
 - **SWE-rebench shows the same pattern** (section 9), once the model stops leaning on static task
   columns when it has few training tasks.
 
@@ -750,6 +766,122 @@ Compute, as means over 20 fold seeds. The placebo is section 13's:
   - Asking it more often makes compute worse (every 5th step 92.3%, every step 113%, both counted),
     and every setting here was chosen on these same 100 runs.
 
+## 15. Warm start from earlier runs, live (`seeded_baseline_runtime.py`, `repeatability.py`, [results/live_warm_start.md](results/live_warm_start.md))
+
+Vedanti's PR #10 measures the same lever as section 1 under the name warm start: the predictor gets
+each task's solve rate from k earlier runs. Her version keeps the scored tasks in the training data.
+
+| Earlier runs of each task | Vedanti: tasks in training (`warm_start_lgbm.py`) | Section 1: tasks held out |
+| --- | --- | --- |
+| 0 | 78.7% | 99.6% |
+| 1 | 70.0% | 86% |
+| 3 | 65.6% | 69% |
+| 10 | 57.3% | 60% |
+| all others (36, or about 30) | 54.2% | 56% (known tasks: 53.8%) |
+
+- **The two agree once tasks are known, and differ when few runs exist.** Her model trains on the
+  other agents' runs of the same 500 tasks. Three of its features are fixed per task (`gold_lines`,
+  `gold_files_n`, `f2p_n`) and split the tasks into 167 groups, so even with k = 0 it partly learns
+  each task's difficulty. For a benchmark nobody has run, the held-out column applies.
+- **One earlier run of the same agent is worth more when the agent repeats itself.** On Nebius's
+  OpenHands runs, one earlier run brings compute to 40–47% (her `openhands_warm_start.py`). On the
+  Qwen arms one rerun gives 71% (section 4). `repeatability.py` measures why:
+
+  | Agent | Tasks | Two runs agree | If independent | Same result on every run |
+  | --- | --- | --- | --- | --- |
+  | Nebius OpenHands, Qwen3-Coder-480B (median 10 runs) | 6,282 | 89.8% | 50.1% | 72.3% |
+  | Qwen3-Coder-30B baseline arm (2 runs) | 100 | 77.0% | 53.6% | 77.0% |
+
+**A runtime warm-started by the agent's own earlier run.** `seeded_baseline_runtime.py` builds the
+A/B case of an earlier run for the live plug-in.
+- **What it knows about the 100 tasks:** only the baseline arm's result on each, from its full run
+  of Nov 23.
+- **How it was trained:** on the other 400 tasks, with one reference agent's result as the task
+  history. The reference is the agent whose solve rate on those tasks is closest to the baseline
+  run's: kimi-k2-instruct, 0.438 against 0.390.
+- **What it predicts before calibration:** 0.85 where the baseline passed and 0.43 where it failed.
+
+Replayed with the plug-in's standard design, each run calibrated from the baseline run as the live
+runs are (4,000 resampled batches):
+
+| Runtime | descriptions | search | compressed | baseline rerun | Geo. mean | Coverage | Step-0 AUC |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **The agent's own earlier run** | 74.1% | 52.4% | 55.0% | 59.3% | **59.7%** | 94.7% | 0.86 |
+| 3 scouts (section 11) | 78.7% | 59.9% | 69.3% | 62.7% | 67.3% | 94.1% | 0.82 |
+| All 37 agents, known tasks | 78.1% | 59.0% | 58.9% | 58.0% | 63.0% | 93.5% | 0.87 |
+
+**Live.** The search and compressed arms ran with this runtime, and the scout-seeded run got two
+more seeds.
+
+| Live run (tasks 0–100) | Score (95% interval) | True rate | Share of full-run tokens |
+| --- | --- | --- | --- |
+| scouts, seeds 0 / 1 / 2 | 0.344 (0.14–0.55) / 0.333 (0.06–0.61) / 0.608 (0.19–1.03) | 0.343 | 6.1% / 11.9% / 6.3% |
+| A/B search, own earlier run | 0.364 (0.14–0.59) | 0.343 | 11.6% |
+| A/B compressed, own earlier run | 0.260 (0.07–0.46) | 0.320 | 7.8% |
+
+- **All five intervals cover.**
+- **The A/B intervals are tighter than the scout seeds'.** Their half-widths are 0.20–0.22, against
+  0.21–0.42.
+- **Seed 2 is high because of one task.** A task predicted at 2% continued at the 5% floor and
+  resolved, so it counts about 20 times (results/live_warm_start.md).
+- **The compressed run first hit a Modal outage:** opentelemetry-api 1.46.0 broke the swe-rex
+  server in every sandbox. It was rerun through `run_arm_pinned.py`, which pins the older version.
+
+## 16. Learning the agent's strength during the batch (`online_calibration.py`)
+
+The idea comes from TITRATE (an ICLR 2027 submission), which estimates a new agent's IRT ability
+from the tasks run so far.
+- **The ability is a logit shift.** With the predictor's step-0 logit as each task's offset, the
+  ability is one logit shift, the same shift `--calibrate-from` fits from an earlier run.
+- **Here it is learned during the batch.** Tasks run in a random order. Before each task, the shift
+  is the MAP Rasch ability fitted on the runs that finished so far, each weighted by one over its
+  chance of finishing, with a normal prior on the shift.
+- **Each task's estimate stays unbiased.** The shift is fixed before the task starts, so its roulette
+  estimate is unbiased given the past. The measured bias is at most 0.002 in every setting.
+- **A first version failed.** It matched the running mean of the roulette estimates, which are
+  heavy-tailed. The learned shift was still 1.5 logits off after 100 tasks, and compute was 96–98%.
+
+| Setting | As trained | Earlier run's shift | **Learned during the batch** | + explore 2 / 5 | Earlier run, then learned | Oracle shift |
+| --- | --- | --- | --- | --- | --- | --- |
+| Qwen, 100 tasks, scout-seeded | 108% | 62.1% | **82.3%** | 91.5% / 108% | 61.2% | 55.5% |
+| Qwen, 100 tasks, known tasks | 115% | 57.7% | **80.8%** | 86.0% / 100% | 56.9% | 50.9% |
+| 37 Verified agents, 500 known tasks | 51.3% (worst 4.4×) | — | **46.3%** (worst 0.78×) | 50.8% / 57.0% | — | 43.0% |
+| 34 agents, 500 new tasks, 3 scouts | 66.6% (worst 4.1×) | — | **60.2%** (worst 0.83×) | 64.9% / 71.4% | — | 56.1% |
+
+The table reports compute for the reported width as a geometric mean. The Qwen rows use the
+cost-aware policy at the runtime's kappa; the 500-task rows use tracking. "Explore B" keeps the
+i-th task's reach probabilities at least B / i, so that the first tasks finish.
+
+- **On 500 tasks it is insurance.** No agent costs more than full runs any more; before, two did,
+  the worst at 4.4×. Learning the shift takes average compute about 60% of the way to the oracle.
+  For a typical agent it is a wash: cheaper for 18 of 37 and 17 of 34 agents, median ratio 1.0.
+- **On 100 tasks it gets halfway.** The shift is still about 0.6 logits off after 100 tasks. An
+  earlier run's calibration stays much better (58–62% against 81–82%).
+- **TITRATE's early exploration does not pay.** The shift converges faster (0.59 against 0.81 logits
+  off after 25 Verified tasks), but the extra full runs cost more.
+- **Starting from the earlier run's shift and updating it adds about 1 point.**
+- **Coverage dips while the shift is learned:** 93% on 500 tasks and 90% on 100, against 94–95%
+  for a fixed shift. A live version needs a fix first, such as a skew-aware interval or a minimum
+  number of finished runs before the shift moves.
+
+## 17. Does IRT add anything to the solve rate? (`irt_check.py`)
+
+TITRATE, tinyBenchmarks and the IRT literature model a task's difficulty and an agent's ability. On
+the 37 agents x 500 tasks of Verified:
+
+- **Rasch difficulty ranks the tasks like the plain solve rate** (Spearman 0.999). When every agent
+  ran every task, the task's solve count is all the Rasch model uses about it.
+- **Discriminations vary.** The 2PL's median is 1.26, with the 10–90% range at 0.81–1.73.
+- **Predicting a held-out agent's results, a 2PL adds nothing either.**
+  - The solve rate over the other 36 agents gives AUC 0.9205, and Rasch 0.9206.
+  - A 2PL at the agent's ability estimated from 25 of its runs gives 0.9205, against 0.9202 for the
+    solve rate on the same tasks.
+  - A 2PL at its exact ability gives 0.9216.
+
+On known tasks, then, IRT difficulty is the solve rate the predictor already uses, and the
+calibration shift is IRT's ability. What IRT can still add is section 16's ability learned during
+the batch, a start for brand-new tasks (sections 3, 7 and 13), and a choice of which tasks to run.
+
 ## What this means
 
 Early stopping saves compute for a new agent with a fair score whenever its tasks have been run
@@ -771,16 +903,28 @@ short of one cheap scout. Mid-run tests and readings of the agent's diff save no
 the reading is good: their signal comes too late in the run. Reading the agent's messages does
 come early enough to help on known tasks, but at every step it costs more than it saves.
 
+Live, the warm start from the agent's own earlier run worked end to end (section 15). In an A/B test
+the baseline arm's full run is enough to evaluate each variant with about a tenth of the tokens and
+an interval that covers. When nothing about the agent is known, its strength can be learned during
+the batch (section 16). That is insurance on large batches, not a substitute for an earlier run on
+small ones. IRT's difficulty is the solve rate the predictor already uses (section 17).
+
 ## What to try next
 
-1. **Calibration learned during the evaluation, with a floor.** Section 8 says the calibration has
-   to come from the same benchmark. In a live run that means the first finished runs, which are
-   not a random sample. It needs a test in the live plug-in, with a guard for near-zero solvers.
+1. **Calibration learned during the evaluation, live.** Section 16 tests it offline, with finished
+   runs weighted by their chance of finishing. It is insurance on 500 tasks and gets halfway on 100.
+   Before it goes into the plug-in, fix its coverage dip, for example with a skew-aware interval or
+   a minimum number of finished runs before the shift moves.
 2. **A Jev head trained across benchmarks.** Trained on Verified alone, a head on JEV-27B's states
    reads tasks at AUC 0.76 to 0.77 (section 14); one cheap scout reaches 0.82. More benchmarks' tasks might
    close part of that gap, but SWE-rebench's issue texts would have to be downloaded first.
-3. **More live seeded runs.** Run other arms and several runs each, to measure compute live. Try
-   calibration learned during the run (Vedanti's online correction) instead of from another arm.
+3. **More live runs per setup, and steadier single runs.** Section 15 has three scout seeds and two
+   A/B arms, enough to check coverage but not to measure compute live. Next steps:
+   - more seeds per setup;
+   - a paired comparison of two arms on the same tasks;
+   - a weight cap or the balanced design, against single surprises like seed 2's.
+
+   The harness also needs a lasting fix for the Dec 4 opentelemetry break (`run_arm_pinned.py`).
 4. **A cheaper progress reader.** "Is the agent on track?" helps on known tasks, but asking Jev at
    every step costs more than it saves (section 14). Options:
    - a smaller reader such as JEV-9B;
@@ -810,7 +954,11 @@ come early enough to help on known tasks, but at every step it costs more than i
   setting of the stopping policy is chosen on the same runs, so single surprising results need other
   runs to confirm them.
 - **Section 8's finished tasks are random,** unlike the runs a live evaluation finishes.
-- **Section 11 is one live run of one arm.**
+- **Sections 11 and 15 are single live runs.** There are three scout seeds and two A/B arms on 100
+  tasks, and each arm's truth is one earlier full run.
+- **Section 15's reference agent was one choice, made before looking at the variant arms:** the
+  closest solve rate to the baseline run's.
+- **Section 16's coverage dips** while the shift is learned (90–93%).
 
 ## Reproduce
 
@@ -897,6 +1045,14 @@ for g in jevemb "jev27 jevemb" "patch tests issue hints jev27 jevemb" jevemb_p48
 for k in 1 3; do python -I predictor/new_tasks.py new --priors $k --scouts cheapest --task-cols jev27 jevemb --guess-as feature; done
 python -I predictor/jev_judge.py progress && python -I predictor/jev_judge.py progress --smooth 5
 for n in 1 5 10; do python -I predictor/jev_judge.py progress --every $n --charge; done
+# Section 15: repeatability, the runtime warm-started by the baseline arm's run and its check, then the
+# live commands in results/live_warm_start.md (predictor/run_arm_pinned.py while the Dec 4 break lasts)
+python -I predictor/repeatability.py
+python -I predictor/seeded_baseline_runtime.py build && python -I predictor/seeded_baseline_runtime.py check
+# Section 16
+python -I predictor/online_calibration.py
+# Section 17
+python -I predictor/irt_check.py
 # Score every predictions file of sections 7 to 9 with evaluate.py (names as above), then:
 python -I predictor/similar_agents.py summary && python -I predictor/similar_agents_early.py summary
 python -I predictor/similar_agents_general.py summary && python -I predictor/new_tasks_rebench.py summary
@@ -921,3 +1077,8 @@ python -I predictor/new_tasks.py summary
 | `seeded_runtime.py` | The plug-in's runtime for a seeded benchmark, and its offline check |
 | `cache_cost.py` | What prompt caching does to a run's cost, and early stopping re-scored with cached costs |
 | `jev_judge.py` | Jev's one-pass decisions on tasks, the agent's diffs and its progress; the states its head reads; `table`, `gain`, `progress` score them |
+| `seeded_baseline_runtime.py` | The plug-in's runtime warm-started by the agent's own earlier run, and its offline check |
+| `repeatability.py` | How often two runs of the same agent agree |
+| `online_calibration.py` | The agent's strength learned during the batch, inside the roulette estimator |
+| `irt_check.py` | Rasch and 2PL difficulty against the plain solve rate |
+| `run_arm_pinned.py` | `tool_ab/run_arm.py` with the Dec 4 opentelemetry pin for Modal sandboxes |
