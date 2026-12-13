@@ -34,8 +34,8 @@ Batches are drawn as in small_batch.py: n of an agent's tasks with replacement, 
 "balanced" rows reproduce small_batch.csv exactly at its kappa. The target is the agent's rate on
 all its tasks. kappa is tuned for each variant, floor and batch size on the other agents (the
 earlier ones on the temporal split, at least 5 of them), minimizing the geometric mean of the
-reported compute over a grid of five kappas (the grid of baselines.py, shifted up with the floor),
-on separate replicates that every kappa shares.
+reported compute over a grid of kappas (baselines.py's grid from 0.16 to 2 at p_min 0.05, five values
+shifted up with higher floors), on separate replicates that every kappa shares.
 
 Testbeds: Verified leave-one-agent-out (cost_aware_inputs.pkl), Verified temporal
 (cost_aware_temporal_inputs.pkl, 31 agents of which 25 have 5 earlier ones) and SWE-rebench
@@ -76,7 +76,9 @@ TESTBEDS = {"verified": (DATA / "cost_aware_inputs.pkl", "loao"),
 SIZES = (50, 100, 200, 500)
 P_MINS = (0.05, 0.1, 0.2)
 GRID = np.geomspace(0.02, 2.0, 12)  # baselines.py's kappa grid
-KAPPA_GRID = {0.05: GRID[5:10], 0.1: GRID[6:11], 0.2: GRID[7:12]}  # 0.16-0.87, 0.25-1.3, 0.37-2
+# 0.16-2, 0.25-1.3, 0.37-2. Until Dec 13 the 0.05 grid stopped at 0.87 (GRID[5:10]), and at 50 and
+# 100 tasks every agent's tuned kappa with the model floor was that top value.
+KAPPA_GRID = {0.05: GRID[5:12], 0.1: GRID[6:11], 0.2: GRID[7:12]}
 REPLICATES = {50: 6000, 100: 6000, 200: 3000, 500: 2000}
 TUNE_REPLICATES = {50: 1000, 100: 600, 200: 300, 500: 300}
 MIN_TUNE_AGENTS = 5  # temporal split: as train_lgbm.py and baselines.py
@@ -556,10 +558,12 @@ def p_min_for(rule: dict[int, float], n: int) -> float:
 
 
 def rule_kappa(n: int, p_min: float, testbed: str = "verified") -> float:
-    """The recipe's kappa for a floor and size: the median over agents of its tuned kappa at the
-    nearest size of the sweep."""
+    """The recipe's kappa for a floor and size: the median over agents of the tuned kappa, at the
+    nearest size of the sweep, of the variant the recipe uses at n tasks (`recipe` from
+    CROSSFIT_FROM tasks, `balanced + floor` below, as in main_rows)."""
     res = pd.read_csv(RESULTS / f"final_recipe_{testbed}.csv")
-    r = res[(res["variant"] == "recipe") & np.isclose(res["p_min"], p_min)]
+    variant = "recipe" if n >= CROSSFIT_FROM else "balanced + floor"
+    r = res[(res["variant"] == variant) & np.isclose(res["p_min"], p_min)]
     nearest = min(r["n"].unique(), key=lambda s: abs(np.log(s / n)))
     return float(r[r["n"] == nearest]["kappa"].median())
 

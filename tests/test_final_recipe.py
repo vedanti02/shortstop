@@ -118,6 +118,18 @@ def test_rule_parsing():
         [0.2, 0.2, 0.2, 0.1, 0.1, 0.05, 0.05]
 
 
+def test_rule_kappa_uses_the_variant_the_recipe_runs_at_that_size(tmp_path, monkeypatch):
+    rows = [{"agent": a, "n": n, "p_min": 0.05, "variant": v, "kappa": k}
+            for a in ("x", "y", "z") for n in (100, 200, 500)
+            for v, k in (("balanced + floor", 0.87), ("recipe", 0.57))]
+    pd.DataFrame(rows).to_csv(tmp_path / "final_recipe_verified.csv", index=False)
+    monkeypatch.setattr(fr, "RESULTS", tmp_path)
+    assert fr.rule_kappa(100, 0.05) == 0.87  # below CROSSFIT_FROM: `balanced + floor`, no cross-fit
+    assert fr.rule_kappa(200, 0.05) == 0.57  # from CROSSFIT_FROM: the cross-fitted `recipe`
+    assert fr.rule_kappa(400, 0.05) == 0.57  # the nearest size of the sweep (500)
+    assert fr.KAPPA_GRID[0.05].max() == pytest.approx(2.0)  # the grid reaches past the tuned 0.87
+
+
 def test_a_shared_shift_keeps_unstarted_tasks_at_zero():
     import paired_ab as pab
 

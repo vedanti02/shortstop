@@ -67,9 +67,9 @@ expensive agent's actual compute relative to full runs):
 
 | Batch | Verified | Temporal | SWE-rebench |
 | --- | --- | --- | --- |
-| 100 tasks, `balanced + floor` | 95.7% / 94.7%; 49.1%; 1.11× | 95.8% / 95.4%; 55.2%; 0.75× | 95.8% / 95.1%; 53.5%; 18.6× |
-| 100 tasks, `recipe` | 94.8% / 93.9%; 48.3%; 0.69× | 94.8% / 94.2%; 54.8%; 0.69× | 95.4% / 92.9%; 50.3%; 2.79× |
-| 200 tasks, `recipe` | 95.5% / 94.3%; 44.4%; 0.65× | 95.6% / 94.8%; 50.2%; 0.71× | 95.9% / 93.8%; 46.6%; 1.71× |
+| 100 tasks, `balanced + floor` | 95.7% / 94.7%; 49.1%; 1.11× | 95.7% / 94.9%; 55.7%; 0.75× | 95.8% / 95.1%; 53.5%; 18.6× |
+| 100 tasks, `recipe` | 94.8% / 93.9%; 48.3%; 0.69× | 94.8% / 94.2%; 55.3%; 0.74× | 95.4% / 92.9%; 50.3%; 2.79× |
+| 200 tasks, `recipe` | 95.5% / 94.3%; 44.4%; 0.65× | 95.6% / 94.8%; 50.4%; 0.70× | 95.9% / 93.8%; 46.6%; 1.71× |
 | 500 tasks, `recipe` | 95.8% / 94.7%; 43.4%; 0.59× | 96.0% / 94.4%; 48.8%; 0.63× | 96.1% / 94.9%; 44.1%; 1.06× |
 
 At 50 tasks the batch is a single stratum, so the cross-fit has nothing to fit on and the recipe
@@ -93,11 +93,40 @@ equals `balanced + floor` (Verified: 96.0% / 94.7%, 49.0%).
 - If an earlier full run of the agent exists, calibrating on it before the batch is still the
   better choice for small batches (`worst_case.md`).
 - For an A/B difference at about 100 tasks per arm: p_min 0.1, not 0.05 (section 4).
+- κ: 0.866 below 200 tasks and 0.570 from 200 (the median of the agents' tuned κ,
+  `final_recipe.rule_kappa`).
+
+**The κ grid (checked Dec 13).** Until Dec 13 the grid for p_min 0.05 stopped at 0.866, and at 50
+and 100 tasks every agent's tuned κ (with the model floor) was that top value. The grid now runs to
+2.0, the top of `baselines.py`'s grid. Pooled reported compute on Verified, p_min 0.05 (geometric
+mean over the 37 agents, on the tuning draws; the chosen κ in bold; 0.70 and 1.07 are half steps run
+once as a check, not part of the grid):
+
+| Batch, variant | κ 0.375 | 0.57 | 0.70 | 0.866 | 1.07 | 1.32 | 2.0 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 50 tasks, `balanced + floor` | 0.680 | 0.579 | 0.562 | **0.557** | 0.563 | 0.578 | 0.638 |
+| 100 tasks, `balanced + floor` | 0.575 | 0.529 | 0.523 | **0.527** | 0.540 | 0.560 | 0.624 |
+| 200 tasks, `recipe` | 0.518 | **0.496** | 0.495 | 0.505 | 0.520 | 0.540 | 0.606 |
+| 500 tasks, `recipe` | 0.490 | **0.484** | 0.489 | 0.500 | 0.518 | 0.541 | 0.612 |
+
+- **The grid was not holding κ back.** Compute rises past 0.866. On Verified and SWE-rebench every
+  agent keeps its κ, and their results are unchanged (the rerun reproduces each row exactly).
+- **On the temporal split the wider grid costs a little.** Several early agents, tuned on only a few
+  earlier agents, now pick κ 1.32, and it is worse for each of them: 7 of 25 at 50 tasks, 2 at 100,
+  1 at 200. The recipe's compute there rises from 55.5% to 57.2% at 50 tasks and by at most half a
+  point at 100 and 200 tasks; 500 tasks is unchanged. The results table at the start of this
+  section has the new values. This is tuning noise from small tuning pools, not a better κ.
+- **A finer grid would gain at most 0.7%** (100 tasks, κ 0.70 instead of 0.866), too little to
+  change the recipe or redo the live run.
+- **κ is tuned on the interval's width**, which is what a user gets. On the true spread alone the
+  best κ would be lower (about 0.37 at every size): with few runs started, the scaled model floor
+  widens the interval more than the spread needs.
 
 `predictor/runtime.py` supports all of this (`plan(..., design="balanced", floor=..., crossfit=True,
 model_floor=True)`; `export.py runtime --floor` and `--floor-rule`). The OpenHands live plug-in runs
 it with `openhands_plugin/swebench/run_modal.py --design balanced`, which plans the batch before any
-run starts; [live_recipe.md](live_recipe.md) has a live check on 100 SWE-bench Verified tasks.
+run starts; [live_recipe.md](live_recipe.md) has a live check on 100 SWE-bench Verified tasks, and
+[live_recipe_200.md](live_recipe_200.md) one on 200 tasks with the cross-fitted shift.
 
 ## 3. The main table
 
@@ -161,8 +190,7 @@ intervals, not intervals for a difference.
 ## Caveats
 
 - The tables are replays of logged runs; the live check is in [live_recipe.md](live_recipe.md).
-- For `balanced + floor` at p_min 0.05 every agent's tuned κ is the top of the tuning grid (0.866;
-  the grid stops there for this floor). A wider grid might lower its compute a little.
+- κ is tuned for the interval's width, not the true spread ("The κ grid", section 2).
 - The scaled model floor's constant was settled on Verified (`worst_case.md`) and checked on
   SWE-rebench and the temporal split, not derived. The interval is asymptotic.
 - The temporal split is a mild shift: one scaffold, newest agents close to the best earlier ones
@@ -182,4 +210,6 @@ python -I predictor/final_recipe.py summary                         # every summ
 ```
 
 `combined_calibration.py` has no test file of its own; it reuses `worst_case.py`'s tested
-cross-fit and `baselines.py`'s protocol.
+cross-fit and `baselines.py`'s protocol. The half steps in "The κ grid" (κ 0.70 and 1.07) were run
+once with `final_recipe.recipe_job` on the sweep's tuning seeds ([agent index, n, 2] and
+[agent index, n, 3]), p_min 0.05, every Verified agent and size.
