@@ -6,9 +6,10 @@ OpenHands counterpart of the mini-swe-agent plug-in in `tool_ab/shortstop_plugin
 same decision rule, the same random draw and the same record format.
 
 Status: the decision logic and the OpenHands hook are tested offline with a scripted model,
-and the learned predictor is checked through the hook against `runtime.py`. With a real model
-it has only made a single-step run on a toy task, and it has not run on a SWE-bench sandbox; see
-[What is and is not tested](#what-is-and-is-not-tested).
+and the learned predictor is checked through the hook against `runtime.py`. It has also run
+live: Qwen3-Coder-30B on SWE-bench Verified tasks in Modal sandboxes (`swebench/run_modal.py`),
+with full runs and eight early-stopped runs whose 95% intervals all contained the full-run
+resolve rate; see [What is and is not tested](#what-is-and-is-not-tested).
 
 ## Install
 
@@ -329,19 +330,25 @@ script's checks (one model call per step, none for a stopped run, token counts f
 model's own usage: 2,048 prompt and 447 completion tokens, and records equal to the adapter's
 decision log). That run had a single step, because Ollama's default 2,048-token context cut
 the prompt; with a 16,384-token context the first call did not return within 19 minutes on
-an 8 GB laptop, so a multi-step run with a real model is still to be done on a hosted
-endpoint.
+an 8 GB laptop, so multi-step runs with a real model were left to a hosted endpoint (below).
+
+Run live with a hosted model: Qwen3-Coder-30B served by vLLM, on SWE-bench Verified tasks 0–300
+of `tool_ab/configs/tasks.txt`, through `swebench/run_modal.py`, which runs the agent loop inside
+each task's Modal sandbox. Full runs and eight early-stopped runs with the learned predictor
+(three on tasks 0–100 on Nov 29, five on tasks 100–300 in PR #10); every early-stopped run's 95%
+interval contained the full-run resolve rate. Details: `predictor/results/live_openhands_verified.md`
+and section G of `predictor/EXPERIMENTS.md`. `predictor/live_monitor.py report` scores these
+runs ("Live runs on SWE-bench Verified" in `predictor/README.md`). The runner also takes
+SWE-rebench tasks (`--dataset nebius/SWE-rebench`), each in its own image.
 
 Not tested:
 
-- A multi-step run with a real model (see above for the single-step one).
-- A SWE-bench task, a Docker or remote sandbox, or the OpenHands benchmarks harness.
-- A live OpenHands evaluation with the learned predictor. An offline replay of logged
-  OpenHands runs (`predictor/openhands_check.py`; see "A third check" in `predictor/README.md`)
-  found that the predictor trained on mini-swe-agent runs does not transfer: early stopping
-  needs 111 to 126% of full-run compute there, with valid intervals. Until a predictor is
-  trained on OpenHands runs, expect an unbiased score but no saving.
-- `predictor/live_monitor.py` on this plug-in's output.
+- A Docker sandbox or the OpenHands benchmarks harness; our runner uses Modal sandboxes.
+- Live early stopping on tasks outside SWE-bench Verified. An offline replay of logged
+  OpenHands runs of other tasks (`predictor/openhands_check.py`; see "A third check" in
+  `predictor/README.md`) found that the predictor trained on mini-swe-agent runs does not
+  transfer there: early stopping needs 111 to 126% of full-run compute, with valid intervals.
+  The OpenHands-trained models (`predictor/fetch_models.py --models openhands`) need 88 to 90%.
 - Condensers, critics, MCP tools, sub-agents, model fallbacks, several conversations in
   parallel threads.
 
@@ -355,6 +362,7 @@ Not tested:
 | `shortstop_openhands/status.py` | Which endings are the agent's own |
 | `shortstop_openhands/agent.py` | The OpenHands hook: `StoppingAgent`, `with_shortstop`, `save_run` |
 | `shortstop_openhands/convert.py` | Saved runs to `<agent>.jsonl`, `.stops.json`, `.errors.json` |
+| `swebench/run_modal.py`, `swebench/run_task.py` | Live runs on SWE-bench Verified or SWE-rebench tasks in Modal sandboxes, in full or with early stopping |
 
 `controller.py`, `policies.py` and the conventions in `steps.py` and `convert.py` repeat
 small pieces of `tool_ab/shortstop_plugin` and `tool_ab/convert.py` instead of importing
