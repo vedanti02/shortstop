@@ -6,9 +6,12 @@
         --calibrate-from data/openhands_live/full/outcomes.json --out data/openhands_live/stop
     # the OpenHands-trained models instead of the Verified-trained ones (predictor/fetch_models.py):
     ...  --runtime data/predictor/runtime/openhands --predictor-tokens estimated
-    # the final recipe's balanced design (predictor/results/final_recipe.md); --limit for a pilot
+    # the final recipe's balanced design (predictor/results/final_recipe.md); --limit for a pilot.
+    # Its kappa: 0.8658 below 200 tasks, 0.5696 from 200 (final_recipe.rule_kappa)
     python openhands_plugin/swebench/run_modal.py --mode stop --slice 0:100 -w 4 --seed 1 \
         --design balanced --floor 0.05 --kappa 0.8658 --model-floor 0.61 --out data/openhands_live/recipe_s1
+    # tasks never run on this Modal account: build their images first, with the GPU server off
+    ... the same command with --build-images -w 16, then the run itself
 
 With --design balanced the batch is planned here before any sandbox starts (plan.json in --out,
 predictor/plugin_adapter.make_plan): each sandbox gets the plan and runs with its task's uniform.
@@ -172,6 +175,32 @@ def record_unstarted(task: str, args, plan_path: Path) -> dict:
             "nudges": 0, "error": None, "sandbox": False}
 
 
+def build_images(instances: list[dict], args) -> list[str]:
+    """--build-images: build each task's sandbox image as run_task makes it, without starting a
+    sandbox or calling the model, so the GPU server can stay off while images build. A task's first
+    image takes minutes (its SWE-bench image and the OpenHands install); Modal caches it, so the run
+    itself then starts at once. Returns the tasks whose build failed (rerun to retry them)."""
+    import modal
+
+    app = modal.App.lookup("shortstop-openhands", create_if_missing=True)
+
+    def one(instance: dict) -> str | None:
+        task = instance["instance_id"]
+        try:
+            task_image(instance, args.calibrate_from, args.runtime, args.tasks_file, args.plan_path).build(app)
+        except Exception as e:  # noqa: BLE001 -- one failed build must not stop the others
+            print(f"FAILED {task}: {repr(e)[:300]}", flush=True)
+            return task
+        print(f"built {task}", flush=True)
+        return None
+
+    with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool:
+        failed = [t for t in pool.map(one, instances) if t is not None]
+    print(f"built {len(instances) - len(failed)} of {len(instances)} images"
+          + (f"; {len(failed)} failed: rerun to retry them" if failed else ""), flush=True)
+    return failed
+
+
 def run_task(instance: dict, args, secret) -> dict:
     """One task in its own sandbox; returns the driver's result line and saves its files."""
     import modal
@@ -241,6 +270,9 @@ def main() -> None:
     parser.add_argument("--model-floor", type=float, default=0.0,
                         help="balanced: the scaled model floor's c for scoring (0.61 in the final recipe)")
     parser.add_argument("--limit", type=int, default=None, help="start at most this many sandboxes (a pilot)")
+    parser.add_argument("--build-images", action="store_true",
+                        help="only build the images of the runs that would start, then exit: no sandbox, no model "
+                             "call, so the GPU server can stay off until they are ready")
     args = parser.parse_args()
     if args.design == "balanced" and args.mode != "stop":
         parser.error("--design balanced is for --mode stop")
@@ -269,6 +301,9 @@ def main() -> None:
     if args.limit is not None:
         todo = todo[:args.limit]
     instances = load_swebench_dataset(args.dataset, "test", todo) if todo else []
+    if args.build_images:
+        build_images(instances, args)
+        return
 
     def one(instance: dict) -> dict:
         try:

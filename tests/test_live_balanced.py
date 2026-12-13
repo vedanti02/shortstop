@@ -2,8 +2,10 @@
 answering from it, the OpenHands controller taking its uniform, and the scoring of a finished
 batch (predictor/live_balanced.py) against runtime.py's own BalancedPlan."""
 
+import importlib.util
 import json
 import sys
+import types
 from pathlib import Path
 
 import numpy as np
@@ -172,6 +174,62 @@ def test_scoring_a_batch_gives_the_runtimes_result(tmp_path):
     assert abs(recipe["half_width"] - expected["half_width"]) < 1e-12
     assert recipe["runs_started"] == expected["runs_started"] > 0
     assert {r["scoring"] for r in rows} == {"final recipe", "proven interval", "cross-fitted shift"}
+
+
+def test_from_200_tasks_the_recipe_adds_the_cross_fitted_shift(tmp_path, monkeypatch):
+    monkeypatch.setattr(live_balanced, "CROSSFIT_FROM", 100)  # 120 tasks, three strata: as quick as it gets
+    runs = batch(120)
+    folder, out = write_batch(tmp_path, runs)
+    rows, problems = live_balanced.score_batch(out, {}, {}, truth_rate=0.5)
+    assert problems == {}
+    reference = Runtime.load(folder).plan(list(runs), seed=SEED, design="balanced", floor=FLOOR, kappa=KAPPA,
+                                          crossfit=True, model_floor=C)
+    for task, steps in runs.items():
+        run = reference.start(task)
+        for step in steps:
+            if not run.should_continue():
+                break
+            run.observe(step)
+        else:
+            run.finish(steps[0].outcome)
+    expected = reference.result()
+    by = {r["scoring"]: r for r in rows}
+    assert set(by) == {"final recipe", "proven interval", "without the cross-fitted shift"}
+    recipe = by["final recipe"]
+    assert abs(recipe["estimate"] - expected["score"]) < 1e-12
+    assert abs(recipe["half_width"] - expected["half_width"]) < 1e-12
+    assert json.loads(recipe["crossfit_shift"]) == expected["crossfit_shift"]
+    assert json.loads(by["without the cross-fitted shift"]["crossfit_shift"]) is None
+    assert recipe["truth"] == 0.5 and recipe["covers_truth"] == (recipe["low"] <= 0.5 <= recipe["high"])
+
+
+def test_build_images_builds_every_image_and_starts_no_sandbox(monkeypatch):
+    spec = importlib.util.spec_from_file_location("run_modal", REPO / "openhands_plugin" / "swebench" / "run_modal.py")
+    runner = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runner)  # imports modal only inside its functions
+    built = []
+
+    class FakeImage:
+        def __init__(self, task, plan):
+            self.task, self.plan = task, plan
+
+        def build(self, app):
+            built.append((self.task, self.plan, app))
+
+    def fake_image(instance, calibration, runtime, tasks_file, plan):
+        if instance["instance_id"] == "broken":
+            raise RuntimeError("Connection lost")
+        return FakeImage(instance["instance_id"], plan)
+
+    def lookup(name, create_if_missing):
+        return f"app {name}"
+
+    monkeypatch.setitem(sys.modules, "modal", types.SimpleNamespace(App=types.SimpleNamespace(lookup=lookup)))
+    monkeypatch.setattr(runner, "task_image", fake_image)
+    args = types.SimpleNamespace(calibrate_from=None, runtime="r", tasks_file="t", plan_path="plan.json", workers=2)
+    failed = runner.build_images([{"instance_id": t} for t in ("a", "broken", "b")], args)
+    assert failed == ["broken"]
+    assert sorted(built) == [("a", "plan.json", "app shortstop-openhands"), ("b", "plan.json", "app shortstop-openhands")]
 
 
 def test_scoring_flags_a_run_that_departs_from_the_plan(tmp_path):

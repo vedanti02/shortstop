@@ -2,6 +2,8 @@
 
     python -I predictor/live_balanced.py data/openhands_live/recipe_s1 data/openhands_live/recipe_s2 \
         --full data/openhands_live/full data/openhands_live/full_b --name live_recipe
+    # tasks whose full runs are elsewhere: their resolve rate (tasks 100-300: 95 of 199, PR #10)
+    python -I predictor/live_balanced.py data/openhands_live/recipe200_s1 --truth 0.4774 --name live_recipe_200
 
 Each batch folder is what openhands_plugin/swebench/run_modal.py --design balanced writes: plan.json,
 runs/<task>.shortstop.json and .decisions.jsonl, and eval/*.json, the grading report of the runs that
@@ -11,7 +13,8 @@ reached their end (tool_ab/evaluate.py). For each batch this script:
    to min(P_{k-1}, the plan's policy at the logged prediction and remaining cost), and that the run
    went on exactly while its uniform stayed below P_k;
 3. scores the batch with runtime.py's BalancedPlan: the final recipe (the proven interval with the
-   scaled model floor) and, for comparison, the plain proven interval and the cross-fitted shift;
+   scaled model floor, and from 200 tasks the cross-fitted shift) and, for comparison, the plain
+   proven interval and the recipe with the cross-fitted shift switched the other way;
 4. compares with full runs of the same tasks (--full): their resolve rate and their tokens.
 
 Writes results/<name>.csv (one row per batch and scoring) and prints a summary. A run that ended on
@@ -41,7 +44,16 @@ from shortstop_openhands.status import is_infra_error
 
 RESULTS = HERE / "results"
 TOL = 1e-9
-SCORINGS = [("final recipe", False, True), ("proven interval", False, False), ("cross-fitted shift", True, True)]
+CROSSFIT_FROM = 200  # final_recipe.py's rule: the cross-fitted shift from 200 tasks per batch
+
+
+def scorings(n_tasks: int) -> list[tuple[str, bool, bool]]:
+    """(name, cross-fitted shift, scaled model floor): the final recipe at this batch size, the plain
+    proven interval, and the recipe with the cross-fitted shift switched the other way (added below
+    CROSSFIT_FROM tasks, removed from it), so each batch shows what the shift does."""
+    on = n_tasks >= CROSSFIT_FROM
+    return [("final recipe", on, True), ("proven interval", False, False),
+            ("without the cross-fitted shift", False, True) if on else ("cross-fitted shift", True, True)]
 
 
 def read_records(folder: Path) -> dict[str, dict]:
@@ -126,7 +138,10 @@ def full_runs(folders: list[Path]) -> tuple[dict[str, int], dict[str, int]]:
     return tokens, outcomes
 
 
-def score_batch(folder: Path, full_tokens: dict[str, int], truth: dict[str, int]) -> tuple[list[dict], dict]:
+def score_batch(folder: Path, full_tokens: dict[str, int], truth: dict[str, int],
+                truth_rate: float | None = None) -> tuple[list[dict], dict]:
+    """truth_rate: the tasks' full-run resolve rate from elsewhere, used when --full does not cover
+    every planned task."""
     data = json.loads((folder / "plan.json").read_text())
     plan = pa.FrozenPlan(data)
     remade = pa.make_plan(data["runtime"], plan.task_ids, seed=plan.seed, floor=plan.floor, kappa=plan.kappa,
@@ -156,15 +171,16 @@ def score_batch(folder: Path, full_tokens: dict[str, int], truth: dict[str, int]
             problems[t] = found
         runs[t] = (*run_arrays(shortstop, int(t in resolved) if t in finished else None), step_tokens(records[t]))
     tokens = sum(r[3] for r in runs.values())
+    if all(t in truth for t in plan.task_ids):
+        truth_rate = float(np.mean([truth[t] for t in plan.task_ids]))
     base = {"batch": folder.name, "seed": plan.seed, "tasks": len(plan.task_ids), "floor": plan.floor,
-            "kappa": plan.kappa, "truth": float(np.mean([truth[t] for t in plan.task_ids]))
-            if all(t in truth for t in plan.task_ids) else np.nan,
+            "kappa": plan.kappa, "truth": np.nan if truth_rate is None else float(truth_rate),
             "tokens": tokens, "token_share": tokens / sum(full_tokens[t] for t in plan.task_ids)
             if all(t in full_tokens for t in plan.task_ids) else np.nan,
             "runs_without_sandbox": sum(records[t].get("sandbox") is False for t in plan.task_ids),
             "problem_runs": len(problems)}
     rows = []
-    for name, crossfit, use_floor in SCORINGS:
+    for name, crossfit, use_floor in scorings(len(plan.task_ids)):
         bp = rt.plan(plan.task_ids, seed=plan.seed, design="balanced", floor=plan.floor, kappa=plan.kappa,
                      crossfit=crossfit, model_floor=plan.model_scale if use_floor else 0.0)
         for t, (f, reach, done_by_itself, tok) in runs.items():
@@ -174,7 +190,8 @@ def score_batch(folder: Path, full_tokens: dict[str, int], truth: dict[str, int]
         lo, hi = result["interval"]
         rows.append({**base, "scoring": name, "estimate": result["score"], "low": lo, "high": hi,
                      "half_width": result["half_width"], "runs_started": result["runs_started"],
-                     "runs_finished": result["runs_finished"], "covers_truth": bool(lo <= base["truth"] <= hi),
+                     "runs_finished": result["runs_finished"],
+                     "covers_truth": None if truth_rate is None else bool(lo <= base["truth"] <= hi),
                      "crossfit_shift": json.dumps(result.get("crossfit_shift"))})
     return rows, problems
 
@@ -225,7 +242,7 @@ def replay_full_runs(data: dict, full_folders: list[Path], seeds) -> pd.DataFram
     rows = []
     for seed in seeds:
         bp = rt.plan(tasks, seed=seed, design="balanced", floor=float(data["floor"]), kappa=float(data["kappa"]),
-                     model_floor=float(data["model_floor"]))
+                     crossfit=len(tasks) >= CROSSFIT_FROM, model_floor=float(data["model_floor"]))
         for t in tasks:
             run = bp.start(t)
             for step in table[t][0]:
@@ -248,6 +265,9 @@ def main() -> None:
     parser.add_argument("batches", nargs="+", type=Path, help="run folders written by run_modal.py --design balanced")
     parser.add_argument("--full", nargs="*", type=Path, default=[],
                         help="full runs of the same tasks (run folders with eval/*.json): the truth and the tokens")
+    parser.add_argument("--truth", type=float, default=None,
+                        help="the tasks' full-run resolve rate when their full runs are not here (e.g. 95/199 for "
+                             "tasks 100-300, PR #10); --full's outcomes win when they cover every task")
     parser.add_argument("--name", default=None, help="write results/<name>.csv")
     parser.add_argument("--replay", type=int, default=0,
                         help="also replay the first batch's recipe on the --full runs for seeds 0..N-1")
@@ -255,7 +275,7 @@ def main() -> None:
     full_tokens, truth = full_runs([f.resolve() for f in args.full])
     rows, all_problems = [], {}
     for folder in args.batches:
-        batch_rows, problems = score_batch(folder.resolve(), full_tokens, truth)
+        batch_rows, problems = score_batch(folder.resolve(), full_tokens, truth, args.truth)
         rows += batch_rows
         all_problems |= {f"{folder.name}/{t}": p for t, p in problems.items()}
     out = pd.DataFrame(rows)

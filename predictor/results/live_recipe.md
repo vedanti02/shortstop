@@ -98,9 +98,10 @@ adds the runs' own luck, which full runs have too, as `baselines.py` does.
 - **Three seeds on one agent and 100 tasks.** That is enough to check that the live machinery works
   and matches the replay. It is not enough to measure coverage, since each seed is one draw.
 - **The truth (0.54) has its own error,** about ±0.10, because it is the full runs' rate.
-- **The cross-fitted shift was not tested live.** It needs at least 200 tasks, and full runs for
-  tasks 100–300 are not on this machine.
-- **κ = 0.866 is the top of its tuning grid** ([final_recipe.md](final_recipe.md)).
+- **The cross-fitted shift is not part of the recipe at 100 tasks.** Its live check, on 200 tasks,
+  is in [live_recipe_200.md](live_recipe_200.md).
+- **κ = 0.866 was the top of its tuning grid.** A grid up to 2.0 keeps it
+  ([final_recipe.md](final_recipe.md), "The κ grid").
 
 ## Reproduce
 
