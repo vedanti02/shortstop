@@ -68,6 +68,7 @@ question: **what information makes the predictor good?**
 | I7 | Recipe in the runtime | Can the runtime run the recipe? | Yes; the live plug-in not yet | matches the simulation | runtime.py |
 | I8 | Terminal-Bench 2.0 | Does it hold on another benchmark? | Yes, and ours beats IRT across scaffolds | 1.003 vs step-0; TITRATE +0.6 to +1.9 pts | terminal_bench/RESULTS.md |
 | I9 | The recipe live | Does the final recipe work live, as replay predicts? | Yes: 3 of 3 intervals cover, behaviour matches replay | 19% of tokens; 0.60 of full-run compute | live_recipe.md |
+| I10 | The cross-fitted shift live | Does the after-batch correction work live at 200 tasks? | Yes: 3 of 3 cover; it changes little for this agent, as replay predicts | 10–14% of tokens; 0.58–0.63 of full-run compute | live_recipe_200.md |
 
 ## A. Where the savings come from
 
@@ -538,7 +539,36 @@ assumptions fail. There are only 10 test agents, so the IRT gap is noisy.
 
 **What it means.** The recipe runs live as designed and as replayed, saving about 40% here with an
 uncalibrated predictor on a scaffold it was not trained on. Three seeds check the machinery, not
-the coverage rate. The cross-fitted shift (200+ tasks) was not tested live.
+the coverage rate. The cross-fitted shift (200+ tasks) is tested live in I10.
+
+### I10. The cross-fitted shift live, at 200 tasks (Dec 13)
+
+**Question.** From 200 tasks the recipe adds an after-batch correction, the cross-fitted shift. Does
+it work live, and what does it change?
+
+**What was done.**
+- **The run:** the same agent on Verified tasks 100–300, whose full runs (Vedanti's, PR #10) solved
+  95 of 199 (0.477). Three plans (seeds 1–3).
+- **The recipe at 200 tasks:** the balanced design in 4 groups, p_min 0.05, κ 0.570, the scaled
+  model floor and the cross-fitted shift. The predictor was not calibrated: its mean first guess was
+  0.618, too high by about 0.6 in logit.
+- **How it ran:** 44 of 200 runs start per plan. The new tasks' sandbox images were built before the
+  GPU server started (`run_modal.py --build-images`).
+- [results/live_recipe_200.md](results/live_recipe_200.md).
+
+**Result.**
+- **All three intervals contain 0.477:** 0.511 (0.319–0.704), 0.585 (0.440–0.729) and 0.462
+  (0.327–0.597).
+- **The shift pointed the right way** (11 of 12 group shifts negative) and never hurt. It moved the
+  estimates by at most 0.015 and narrowed the intervals by 0–8%, as the replay predicts for an agent
+  this close to the training agents.
+- **Tokens:** 10–14% of full runs' (estimated: those full runs' tokens are not on this machine).
+  Compute at equal precision: 0.58–0.63 of full runs', against 0.62–0.67 without the shift.
+- **Every live decision matches its plan**, with no failures. The Modal cost was about $4.25.
+
+**What it means.** The after-batch correction runs live as designed and is safe. For this agent it
+matters little; its large replay gains are for agents far from the training agents, which remain
+untested live.
 
 ## What it all means
 
@@ -550,8 +580,8 @@ the coverage rate. The cross-fitted shift (200+ tasks) was not tested live.
 3. **Reading the task text or watching the run helps little.** Mid-run signals arrive too late, and
    the one that arrives early (Jev reading messages) costs more than it saves.
 4. **It works live.** Five live runs on tasks the predictor never saw all covered the truth with
-   6–12% of the tokens. The final recipe's three live runs covered too, and behaved as its replay
-   predicts (I9).
+   6–12% of the tokens. The final recipe's live runs covered too: three at 100 tasks, which behaved
+   as its replay predicts (I9), and three at 200 tasks with the after-batch correction (I10).
 5. **Against the strongest fair baselines the in-run gain is small.** Calibrated on both sides,
    stopping inside a run saves 2.5–6% over stratified active PPI. PPI++ looks as cheap only because
    its interval is too narrow. The final recipe's value is an interval that covers at every batch
@@ -564,9 +594,9 @@ the coverage rate. The cross-fitted shift (200+ tasks) was not tested live.
 
 - Learned calibration in the live plug-in, with its coverage dip fixed (C2).
 - More live runs per setup, to measure compute live, and a paired A/B comparison across arms (F2).
-- The cross-fitted shift live, which needs a batch of 200 or more tasks with full runs to compare
-  with, and the balanced design in the mini-swe-agent plug-in (I7, I9). Weight caps are ruled out:
-  they bias the estimate (I3).
+- The cross-fitted shift live on an agent far from the training agents, where the replays show its
+  large gains (I10), and the balanced design in the mini-swe-agent plug-in (I7). Weight caps are
+  ruled out: they bias the estimate (I3).
 - A cheaper progress reader, and confirming "found the code?" on other runs (D3).
 - A lasting harness fix for the Dec 4 break (F3).
 
@@ -585,7 +615,7 @@ the coverage rate. The cross-fitted shift (200+ tasks) was not tested live.
     [results/paired_ab.md](results/paired_ab.md), [results/final_recipe.md](results/final_recipe.md),
     [../terminal_bench/FEASIBILITY.md](../terminal_bench/FEASIBILITY.md) with
     [../terminal_bench/RESULTS.md](../terminal_bench/RESULTS.md), and the live run,
-    [results/live_recipe.md](results/live_recipe.md).
+    [results/live_recipe.md](results/live_recipe.md), [results/live_recipe_200.md](results/live_recipe_200.md).
 - **Scripts** (`predictor/`). `new_tasks.py`, `task_features.py`, `related_runs.py`, `probes.py`,
   `probe_gain.py`, `restarts.py`, `llm_difficulty.py`, `llm_embed.py`, `babel_llm.sh`,
   `similar_agents*.py`, `new_tasks_rebench.py`, `code_reader.py`, `seeded_runtime.py`,

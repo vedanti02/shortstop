@@ -135,8 +135,11 @@ The score is exactly unbiased under all three designs (Lemma 1); only the interv
 ([results/final_recipe.md](results/final_recipe.md)).
 
 - **The final recipe: `balanced` with the scaled model floor, at every batch size.**
-  - `plan(task_ids, design="balanced", floor=0.05, model_floor=True)`, and from 200 tasks per
-    batch also `crossfit=True`. `export.py runtime --floor` and `--floor-rule` write such plans.
+  - `plan(task_ids, design="balanced", floor=0.05, kappa=0.866, model_floor=True)`, and from 200
+    tasks per batch `kappa=0.570, crossfit=True`. `export.py runtime --floor` and `--floor-rule`
+    write such plans. Give κ: the runtime's own κ for floor 0.05 (0.387) was tuned without the
+    model floor, and with it the recipe needs about 1% more compute at 500 tasks, 4% at 200, 9% at
+    100 and 22% at 50 (`results/final_recipe.md`, "The κ grid").
   - On Verified it covers 95.7% (100 tasks) and 95.8% (500 tasks) on average, and at least 94.7%
     for every agent, at 49.1% and 43.4% of full-run compute (actual spread). At 500 tasks the most
     expensive agent needs 0.59× of full runs.
@@ -1125,6 +1128,20 @@ python openhands_plugin/swebench/run_modal.py --mode stop --slice 0:100 -w 4 --s
     --floor 0.05 --kappa 0.8658 --model-floor 0.61 --out data/openhands_live/recipe_s1
 python -I predictor/live_balanced.py data/openhands_live/recipe_s1 \
     --full data/openhands_live/full data/openhands_live/full_b --name live_recipe
+```
+
+Use the recipe's κ for the batch size: 0.8658 below 200 tasks, 0.5696 from 200
+(`final_recipe.rule_kappa`). From 200 tasks `live_balanced.py` adds the cross-fitted shift to the
+final recipe's score, and shows the batch without it for comparison. When the tasks' full runs are
+not on the machine, `--truth` takes their resolve rate instead (`results/live_recipe_200.md`). For
+tasks never run on the Modal account, first run the same `run_modal.py` command with
+`--build-images -w 16`: it builds the sandbox images of the runs that start, a few minutes per
+task, before the GPU server is woken.
+
+```bash
+python openhands_plugin/swebench/run_modal.py --mode stop --slice 100:300 -w 4 --seed 1 --design balanced \
+    --floor 0.05 --kappa 0.5696 --model-floor 0.61 --out data/openhands_live/recipe200_s1
+python -I predictor/live_balanced.py data/openhands_live/recipe200_s1 --truth 0.4774 --name live_recipe_200
 ```
 
 If sandboxes fail to start with `CERTIFICATE_VERIFY_FAILED` (a python.org Python on macOS finds no

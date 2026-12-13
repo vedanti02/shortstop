@@ -37,6 +37,23 @@ All numbers are for SWE-bench Verified; each folder's README has the commands an
 - **OpenHands**: on Verified tasks the same predictor needs 44 to 50% of full-run compute; on
   other tasks it does not transfer (111 to 126%) and a predictor trained on OpenHands runs
   needs 88 to 90% ([predictor/README.md](predictor/README.md)).
+- **The final recipe** (Dec 12): the `balanced` design with a scaled floor on its variance, and
+  from 200 tasks a shift fitted after the batch. On Verified its interval covers 95.8% on
+  average and at least 94.7% for every agent, at 43.4% of full-run compute (500 tasks), and no
+  agent needs more than 0.59 times its full runs. Coverage holds on a temporal split and on
+  SWE-rebench ([predictor/results/final_recipe.md](predictor/results/final_recipe.md)).
+- **Against the strongest fair baselines**, calibrated the same way, stopping inside a run is
+  2.5 to 6% cheaper than stratified active PPI; PPI++ looks as cheap only because its interval
+  is too narrow. On Terminal-Bench 2.0 our estimator ties the best step-0 design and is more
+  accurate than IRT fill-in across scaffolds from about 10% of the tokens
+  ([terminal_bench/RESULTS.md](terminal_bench/RESULTS.md)).
+- **The final recipe live**: OpenHands with Qwen3-Coder on 100 and 200 Verified tasks, three
+  plans each. All six intervals contain the full-run rate, at about 60% of full-run compute for
+  equal precision ([live_recipe.md](predictor/results/live_recipe.md),
+  [live_recipe_200.md](predictor/results/live_recipe_200.md)).
+
+A plain-language guide to every experiment, with its question, result and write-up, is
+[predictor/EXPERIMENTS.md](predictor/EXPERIMENTS.md).
 
 ![Coverage and compute for a fixed interval width](coverage/results/headline_loao_lgbm.png)
 

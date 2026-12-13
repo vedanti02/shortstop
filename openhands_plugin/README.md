@@ -267,7 +267,9 @@ Read these before relying on it:
   (the `standard` design). The balanced design (the final recipe) deals the numbers across the
   batch: `swebench/run_modal.py --design balanced` plans the batch first and passes each run its
   number (`uniform=`), and the adapter answers from the same plan. Runs whose number is above
-  their step-1 chance never start, so they get no sandbox.
+  their step-1 chance never start, so they get no sandbox. For tasks never run on the Modal
+  account, `--build-images` first builds the sandbox images of the runs that start (minutes per
+  task), without a sandbox or a model call, so the GPU server can stay off until they are ready.
 - The adapter has not been run through this plug-in. The tests use a stand-in with the same
   call signatures and the same refusals (missing task ID, policy before predictor, repeated
   step).
