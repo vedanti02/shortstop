@@ -67,6 +67,7 @@ question: **what information makes the predictor good?**
 | I6 | Final recipe | Which settings, and how good are they? | Balanced + model floor; cross-fit from 200 tasks | 43.4% actual, coverage 95.8% / 94.7% | final_recipe.md |
 | I7 | Recipe in the runtime | Can the runtime run the recipe? | Yes; the live plug-in not yet | matches the simulation | runtime.py |
 | I8 | Terminal-Bench 2.0 | Does it hold on another benchmark? | Yes, and ours beats IRT across scaffolds | 1.003 vs step-0; TITRATE +0.6 to +1.9 pts | terminal_bench/RESULTS.md |
+| I9 | The recipe live | Does the final recipe work live, as replay predicts? | Yes: 3 of 3 intervals cover, behaviour matches replay | 19% of tokens; 0.60 of full-run compute | live_recipe.md |
 
 ## A. Where the savings come from
 
@@ -490,8 +491,9 @@ value is an honest interval at every batch size and a much better worst case.
 
 `runtime.py` plans the balanced design with a floor, the cross-fitted shift and the scaled model
 floor. `export.py runtime --floor` and `--floor-rule` write the plans. `recipe_check.py` replays
-logged batches through the runtime and matches the simulation. The live plug-in still offers only
-the standard design.
+logged batches through the runtime and matches the simulation. The OpenHands live plug-in runs the
+recipe with `run_modal.py --design balanced`, which plans the batch before any run starts (I9);
+the mini-swe-agent plug-in still runs only the standard design.
 
 ### I8. Terminal-Bench 2.0, a second benchmark (Step 8)
 
@@ -512,6 +514,32 @@ frozen. [../terminal_bench/RESULTS.md](../terminal_bench/RESULTS.md).
 **What it means.** The SWE-bench pattern holds, and our advantage over IRT shows up where IRT's
 assumptions fail. There are only 10 test agents, so the IRT gap is noisy.
 
+### I9. The final recipe live (Dec 13)
+
+**Question.** Does the final recipe work in a live run, and does it behave as the replays predict?
+
+**What was done.**
+- **The run:** OpenHands with Qwen3-Coder on SWE-bench Verified tasks 0–100, whose Nov 29 full runs
+  solved 54%, with three independent plans (seeds 1–3).
+- **The recipe at 100 tasks:** the balanced design, p_min 0.05, κ 0.866 and the scaled model floor.
+  The predictor was not calibrated on this agent.
+- **How it ran:** `run_modal.py --design balanced` makes the plan before any run starts. Runs that
+  never take step 1 (66 per seed) get no sandbox.
+- [results/live_recipe.md](results/live_recipe.md).
+
+**Result.**
+- **All three intervals contain 0.54:** 0.477 (0.289–0.665), 0.443 (0.243–0.643) and 0.544
+  (0.399–0.688).
+- **Tokens:** 17–21% of full runs'.
+- **Every live decision matches its plan.** There were no failures, and the Modal cost was $3.15.
+- **The live runs match a replay** of the same recipe on the full runs (300 plans) in tokens (19%),
+  interval width (±0.18 against full runs' ±0.10) and finished runs. The replay puts this agent at
+  0.60 of full runs' compute at equal precision.
+
+**What it means.** The recipe runs live as designed and as replayed, saving about 40% here with an
+uncalibrated predictor on a scaffold it was not trained on. Three seeds check the machinery, not
+the coverage rate. The cross-fitted shift (200+ tasks) was not tested live.
+
 ## What it all means
 
 1. **The savings come from knowing the tasks before the batch.** That knowledge can come from other
@@ -522,7 +550,8 @@ assumptions fail. There are only 10 test agents, so the IRT gap is noisy.
 3. **Reading the task text or watching the run helps little.** Mid-run signals arrive too late, and
    the one that arrives early (Jev reading messages) costs more than it saves.
 4. **It works live.** Five live runs on tasks the predictor never saw all covered the truth with
-   6–12% of the tokens.
+   6–12% of the tokens. The final recipe's three live runs covered too, and behaved as its replay
+   predicts (I9).
 5. **Against the strongest fair baselines the in-run gain is small.** Calibrated on both sides,
    stopping inside a run saves 2.5–6% over stratified active PPI. PPI++ looks as cheap only because
    its interval is too narrow. The final recipe's value is an interval that covers at every batch
@@ -535,8 +564,9 @@ assumptions fail. There are only 10 test agents, so the IRT gap is noisy.
 
 - Learned calibration in the live plug-in, with its coverage dip fixed (C2).
 - More live runs per setup, to measure compute live, and a paired A/B comparison across arms (F2).
-- The balanced design and the final recipe in the live plug-in, then a live run of the recipe
-  (I6, I7). Weight caps are ruled out: they bias the estimate (I3).
+- The cross-fitted shift live, which needs a batch of 200 or more tasks with full runs to compare
+  with, and the balanced design in the mini-swe-agent plug-in (I7, I9). Weight caps are ruled out:
+  they bias the estimate (I3).
 - A cheaper progress reader, and confirming "found the code?" on other runs (D3).
 - A lasting harness fix for the Dec 4 break (F3).
 
@@ -553,8 +583,9 @@ assumptions fail. There are only 10 test agents, so the IRT gap is noisy.
     [results/irt_baselines.md](results/irt_baselines.md),
     [results/small_batch.md](results/small_batch.md), [results/worst_case.md](results/worst_case.md),
     [results/paired_ab.md](results/paired_ab.md), [results/final_recipe.md](results/final_recipe.md),
-    and [../terminal_bench/FEASIBILITY.md](../terminal_bench/FEASIBILITY.md) with
-    [../terminal_bench/RESULTS.md](../terminal_bench/RESULTS.md).
+    [../terminal_bench/FEASIBILITY.md](../terminal_bench/FEASIBILITY.md) with
+    [../terminal_bench/RESULTS.md](../terminal_bench/RESULTS.md), and the live run,
+    [results/live_recipe.md](results/live_recipe.md).
 - **Scripts** (`predictor/`). `new_tasks.py`, `task_features.py`, `related_runs.py`, `probes.py`,
   `probe_gain.py`, `restarts.py`, `llm_difficulty.py`, `llm_embed.py`, `babel_llm.sh`,
   `similar_agents*.py`, `new_tasks_rebench.py`, `code_reader.py`, `seeded_runtime.py`,
@@ -562,7 +593,7 @@ assumptions fail. There are only 10 test agents, so the IRT gap is noisy.
   `irt_check.py`, `repeatability.py`, `run_arm_pinned.py`. For the Dec 12 round: `baselines.py`
   (now with PPI++ and the temporal split), `budget_curves.py`, `irt_baselines.py`,
   `small_batch.py`, `worst_case.py`, `crossfit_shift.py`, `paired_ab.py`, `paired_ab_warm.py`,
-  `combined_calibration.py`, `final_recipe.py` and `recipe_check.py`; Terminal-Bench's are in
-  `terminal_bench/`.
+  `combined_calibration.py`, `final_recipe.py`, `recipe_check.py` and `live_balanced.py`;
+  Terminal-Bench's are in `terminal_bench/`.
 - **Results.** The CSVs in `predictor/results/` that each script writes.
 - **Run data** (`data/`) is not in the repository; NEW_TASKS.md lists the commands that produce it.

@@ -95,8 +95,9 @@ equals `balanced + floor` (Verified: 96.0% / 94.7%, 49.0%).
 - For an A/B difference at about 100 tasks per arm: p_min 0.1, not 0.05 (section 4).
 
 `predictor/runtime.py` supports all of this (`plan(..., design="balanced", floor=..., crossfit=True,
-model_floor=True)`; `export.py runtime --floor` and `--floor-rule`). The live plug-in does not yet:
-it offers only the standard design.
+model_floor=True)`; `export.py runtime --floor` and `--floor-rule`). The OpenHands live plug-in runs
+it with `openhands_plugin/swebench/run_modal.py --design balanced`, which plans the batch before any
+run starts; [live_recipe.md](live_recipe.md) has a live check on 100 SWE-bench Verified tasks.
 
 ## 3. The main table
 
@@ -159,7 +160,9 @@ intervals, not intervals for a difference.
 
 ## Caveats
 
-- Replay only; the live plug-in cannot run the balanced design yet.
+- The tables are replays of logged runs; the live check is in [live_recipe.md](live_recipe.md).
+- For `balanced + floor` at p_min 0.05 every agent's tuned κ is the top of the tuning grid (0.866;
+  the grid stops there for this floor). A wider grid might lower its compute a little.
 - The scaled model floor's constant was settled on Verified (`worst_case.md`) and checked on
   SWE-rebench and the temporal split, not derived. The interval is asymptotic.
 - The temporal split is a mild shift: one scaffold, newest agents close to the best earlier ones
