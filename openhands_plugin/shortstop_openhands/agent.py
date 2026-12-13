@@ -161,12 +161,14 @@ class StoppingAgent(Agent):
 def with_shortstop(agent: Agent, *, instance_id: str, seed: int | None = None,
                    predictor: str = DEFAULT_PREDICTOR, predictor_kwargs: dict | None = None,
                    stop_policy: str = DEFAULT_STOP_POLICY, stop_policy_kwargs: dict | None = None,
-                   agent_name: str = "openhands", predictor_tokens: str = "logged") -> StoppingAgent:
+                   agent_name: str = "openhands", predictor_tokens: str = "logged",
+                   uniform: float | None = None) -> StoppingAgent:
     """A copy of `agent` (same model, tools and settings) that may stop early.
 
     Use one per task run: the copy holds that run's draw and record. The predictor and the
     policy are dotted paths to factories, called once per (path, kwargs) in the process. With
-    a seed, the draw depends only on (seed, instance_id).
+    a seed, the draw depends only on (seed, instance_id). `uniform` replaces the draw with the
+    task's uniform from a balanced plan (predictor/plugin_adapter.py, make_plan).
 
     predictor_tokens: the token counts in the steps the predictor sees. "logged" (the SDK's
     counts) or "estimated" (characters / 4, as the OpenHands training data counts them: use it
@@ -180,6 +182,7 @@ def with_shortstop(agent: Agent, *, instance_id: str, seed: int | None = None,
     stopping._shortstop = _Run(StopController(
         instance_id, seed=seed, predictor=predictor, predictor_kwargs=predictor_kwargs,
         stop_policy=stop_policy, stop_policy_kwargs=stop_policy_kwargs, agent_name=agent_name,
+        uniform=uniform,
     ), predictor_tokens=predictor_tokens)
     return stopping
 

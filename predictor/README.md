@@ -145,9 +145,11 @@ The score is exactly unbiased under all three designs (Lemma 1); only the interv
   - It needs the task list before the first run starts.
   - A second reader has re-derived THEORY_BALANCED.md step by step (its Section 6), but it has
     not been peer reviewed; label its intervals "design-based (THEORY_BALANCED.md, Theorem B4)".
-- **`standard`** is still the default, because it is the only design the live plug-in can run
-  today: each run's draw comes from the seed and the task id. Its interval is too narrow for
-  small batches: at 100 tasks it covers 93.7% on average and 89.7% for the worst agent.
+- **`standard`** is still the default: it needs no plan, and it is the only design the
+  mini-swe-agent plug-in can run (each run's draw comes from the seed and the task id). The
+  OpenHands plug-in runs the recipe with `run_modal.py --design balanced`, which plans the batch
+  first. The standard interval is too narrow for small batches: at 100 tasks it covers 93.7% on
+  average and 89.7% for the worst agent.
 - **`balanced-unproven`** only to compare with earlier results: its interval is slightly too
   narrow in general.
 - **Comparing agents or tool versions:** use the same design for every arm, so the intervals
@@ -363,10 +365,12 @@ and run the plug-in with `predictor/` on the import path:
 - **Settings once.** The settings go to the predictor only; the policy without settings uses the
   predictor's session, so the two cannot drift apart between a base config and an arm's overlay.
   A policy given settings must be given exactly the predictor's.
-- **Standard design only.** The plug-in draws each task's random number itself, from the seed and
-  the task, which is right for independent stopping. The balanced designs deal the numbers across
-  a group of tasks, so they would need the plug-in to take each task's number from the plan; at
-  100 tasks per arm `standard` is the better choice anyway.
+- **Designs.** The plug-in draws each task's random number itself, from the seed and the task,
+  which is right for the standard design. The balanced design deals the numbers across the batch,
+  so it is planned once before any run starts (`plugin_adapter.make_plan`, with settings
+  `design: balanced` and `plan: <file>`). The OpenHands plug-in takes each task's number from the
+  plan (`run_modal.py --design balanced`); this mini-swe-agent plug-in cannot yet, so it runs
+  `standard` only.
 - **For an A/B test** give every arm the same `calibrate_from` (the baseline's earlier runs) and
   the same seed: the arms then share step-0 predictions and random numbers, so they stop at
   matching points.
@@ -1107,6 +1111,25 @@ python -m shortstop_openhands.convert --runs $F/runs --report $F/eval/openhands-
     --agent live-verified --out data/openhands_live/truth
 python -I predictor/live_monitor.py report --data $S --arms verified --prefix live- --truth data/openhands_live/truth
 ```
+
+**The final recipe live (the balanced design).** `run_modal.py --design balanced` plans the batch
+before any sandbox starts (`plan.json` in `--out`): each task's random number and its stratum's
+step-1 chance. Only the runs that take step 1 get a sandbox; the others are decided and recorded
+on the launching machine by the same controller and adapter. Grade the runs that reached their
+end, as above, into `<out>/eval/`. Then `live_balanced.py` checks every run against the plan and
+scores the batch with runtime.py's balanced interval and the scaled model floor
+(`results/live_recipe.md` has our runs):
+
+```bash
+python openhands_plugin/swebench/run_modal.py --mode stop --slice 0:100 -w 4 --seed 1 --design balanced \
+    --floor 0.05 --kappa 0.8658 --model-floor 0.61 --out data/openhands_live/recipe_s1
+python -I predictor/live_balanced.py data/openhands_live/recipe_s1 \
+    --full data/openhands_live/full data/openhands_live/full_b --name live_recipe
+```
+
+If sandboxes fail to start with `CERTIFICATE_VERIFY_FAILED` (a python.org Python on macOS finds no
+CA bundle; uploading the repository to Modal needs one), run with
+`SSL_CERT_FILE=$(python -c 'import certifi; print(certifi.where())')`.
 
 The report gives the score and its 95% interval, the runs started and stopped early, the tokens as a
 share of the full runs', and the checks on every stop record.

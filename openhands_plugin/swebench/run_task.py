@@ -5,7 +5,8 @@ plug-in needs that), with the SDK's terminal and file editor tools working on /t
 
     --mode full    never stop; the learned predictor is still asked before every step, so the
                    record holds its prediction at each step of a full run
-    --mode stop    the learned stopping rule (predictor/plugin_adapter.py, standard design)
+    --mode stop    the learned stopping rule (predictor/plugin_adapter.py), standard design; with
+                   --plan, the balanced design: the run's uniform and P_1 come from the batch's plan
 
 Writes <out>/<task>.shortstop.json (save_run), <out>/<task>.patch (the repository diff, empty
 for a stopped run) and <out>/<task>.decisions.jsonl (the adapter's log).
@@ -95,17 +96,32 @@ def parse_args(argv=None) -> argparse.Namespace:
                         help="the predictor's models: data/predictor/runtime/openhands for the OpenHands-trained ones")
     parser.add_argument("--predictor-tokens", choices=["logged", "estimated"], default="logged",
                         help="token counts the predictor sees; 'estimated' (characters / 4) for the OpenHands-trained models")
+    parser.add_argument("--plan", default=None,
+                        help="the batch's balanced plan (plugin_adapter.make_plan): stop mode with the balanced design")
     return parser.parse_args(argv)
+
+
+def stopping_settings(args: argparse.Namespace) -> tuple[dict, float | None]:
+    """The adapter's settings for this run, and the planned uniform under the balanced design."""
+    settings = {"runtime": args.runtime, "tasks_file": args.tasks_file, "slice": args.slice,
+                "arm": args.mode, "log": str(args.out / f"{args.task}.decisions.jsonl")}
+    if args.calibrate_from:
+        settings["calibrate_from"] = args.calibrate_from
+    if not args.plan:
+        return settings, None
+    if args.mode != "stop":
+        raise SystemExit("--plan is for --mode stop")
+    plan = json.loads(Path(args.plan).read_text())
+    if args.task not in plan["tasks"]:
+        raise SystemExit(f"{args.task} is not in the plan {args.plan}")
+    return settings | {"design": "balanced", "plan": args.plan}, float(plan["tasks"][args.task]["u"])
 
 
 def main() -> None:
     args = parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
 
-    settings = {"runtime": args.runtime, "tasks_file": args.tasks_file, "slice": args.slice,
-                "arm": args.mode, "log": str(args.out / f"{args.task}.decisions.jsonl")}
-    if args.calibrate_from:
-        settings["calibrate_from"] = args.calibrate_from
+    settings, uniform = stopping_settings(args)
     stopping = {"predictor": "plugin_adapter.predictor", "predictor_kwargs": settings}
     if args.mode == "stop":
         stopping |= {"stop_policy": "plugin_adapter.policy", "stop_policy_kwargs": settings}
@@ -119,7 +135,7 @@ def main() -> None:
         del os.environ[name]  # the agent's shell must not see the model server's key
     agent = Agent(llm=llm, tools=[Tool(name=TerminalTool.name), Tool(name=FileEditorTool.name)])
     agent = with_shortstop(agent, instance_id=args.task, seed=args.seed, agent_name=args.agent_name,
-                           predictor_tokens=args.predictor_tokens, **stopping)
+                           predictor_tokens=args.predictor_tokens, uniform=uniform, **stopping)
     conversation = Conversation(agent=agent, workspace=args.repo, visualizer=None,
                                 max_iteration_per_run=args.max_iterations)
     conversation.send_message(PROMPT.format(repo=args.repo, problem=args.problem_file.read_text()))

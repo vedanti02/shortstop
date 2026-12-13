@@ -209,7 +209,9 @@ def test_settings_are_checked(tmp_path):
     base = {"runtime": str(folder), "tasks": ["t0", "t1", "t2"], "log": str(tmp_path / "x.jsonl")}
     with pytest.raises(TypeError, match="unknown setting"):
         LiveSession.from_config({**base, "p": 0.5})
-    with pytest.raises(ValueError, match="only design 'standard'"):
+    with pytest.raises(ValueError, match="'standard' or 'balanced'"):
+        LiveSession.from_config({**base, "design": "balanced-unproven"})
+    with pytest.raises(TypeError, match="needs 'plan'"):  # the balanced design takes its uniforms from a plan
         LiveSession.from_config({**base, "design": "balanced"})
     with pytest.raises(TypeError, match="exactly one"):
         LiveSession.from_config({**base, "tasks_file": "x.txt"})

@@ -60,6 +60,7 @@ that run's random draw and record.
 | --- | --- | --- |
 | `instance_id` | required | The task ID. Passed to predictors and policies that take `task_id` |
 | `seed` | `None` | With a seed, the draw depends only on `(seed, instance_id)`. Use the same seed in every arm of an A/B test |
+| `uniform` | `None` | The task's number from a balanced plan (`predictor/plugin_adapter.py`, `make_plan`), used instead of the draw and saved in the record. `swebench/run_modal.py --design balanced` passes it |
 | `predictor`, `predictor_kwargs` | `shortstop.predictor.constant_predictor`, `{"p": 0.5}` | Dotted path to a factory, and its keyword arguments |
 | `stop_policy`, `stop_policy_kwargs` | `shortstop_openhands.policies.never_stop`, `{}` | Same. `never_stop`, `constant(p)` and `tracking(kappa, floor)` are included |
 | `agent_name` | `"openhands"` | The `agent` field of the steps handed to the predictor |
@@ -262,9 +263,11 @@ Read these before relying on it:
   good or bad. How many tokens it saves, and how much variance it adds, is unverified until
   the predictor is calibrated on OpenHands runs (`calibrate_from`) or retrained. A badly
   calibrated predictor costs variance, not correctness.
-- **Only the `standard` design is supported**: each task's stop is drawn independently from
-  its own uniform number. The balanced designs deal the numbers across a group of tasks and
-  would need the plug-in to take each task's number from the plan.
+- **Designs.** By default each task's stop is drawn independently from its own uniform number
+  (the `standard` design). The balanced design (the final recipe) deals the numbers across the
+  batch: `swebench/run_modal.py --design balanced` plans the batch first and passes each run its
+  number (`uniform=`), and the adapter answers from the same plan. Runs whose number is above
+  their step-1 chance never start, so they get no sandbox.
 - The adapter has not been run through this plug-in. The tests use a stand-in with the same
   call signatures and the same refusals (missing task ID, policy before predictor, repeated
   step).
