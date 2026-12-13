@@ -1,0 +1,76 @@
+submission,tier,format,tokens,trials,trials_with_log,log_files,log_mb,result_json_mb,submission_mb,mean_reward,log_coverage
+Terminus2__Claude-Opus-4.6,1,ATIF v1.6,prompt+completion per step,445,445,445,35.801331,2.629,47.246237,0.6349206349206349,1.0
+Terminus2__DeepSeek-V3.2,1,ATIF v1.5,prompt+completion per step,445,445,445,57.743614,2.53886,8373.984974,0.39819004524886875,1.0
+Terminus2__GLM-4.7,1,ATIF v1.5,prompt+completion per step,445,435,435,65.300068,3.195378,3122.098564,0.3475177304964539,0.9775280898876404
+Terminus2__GPT-5.3-Codex,1,ATIF v1.6,prompt+completion per step,445,445,445,30.305304,2.83293,43.175477,0.6545454545454545,1.0
+Terminus2__Kimi-k2.5,1,ATIF v1.5,prompt+completion per step,445,442,442,61.390702,2.687882,3122.4152,0.4385150812064965,0.9932584269662922
+terminus-2__AfterQuery-GPT-OSS-20B,1,ATIF v1.6 + summarization calls,prompt+completion per step,445,445,4613,660.620911,3.791038,4873.255965,0.1756440281030445,1.0
+Terminus-KIRA__Claude-Opus-4.6,1,ATIF v1.5,prompt+completion per step,445,442,442,58.871336,2.978067,292.706848,0.748868778280543,0.9932584269662922
+Terminus-KIRA__Gemini-3.1-Pro-Preview,1,ATIF v1.5,prompt+completion per step,445,445,445,46.375742,2.300662,301.731733,0.7516930022573364,1.0
+Meta-Harness__Claude-Opus-4.6,1,ATIF v1.6,prompt+completion per step,445,445,445,67.246744,2.594984,342.881833,0.7640449438202247,1.0
+Judy__Claude-Opus-4.6,1,ATIF v1.5,prompt+completion per step,445,445,445,356.952191,1.577688,516.510727,0.7256235827664399,1.0
+Judy__Gemini-3.1-Pro-Preview,1,ATIF v1.5,prompt+completion per step,445,445,445,422.206376,1.60797,536.480991,0.8132118451025057,1.0
+Gemini_CLI__Gemini-3.1-Pro-Preview,1,ATIF v1.6 (from Gemini CLI),prompt+completion per step,445,443,443,39.294338,1.771799,289.540504,0.6086956521739131,0.9955056179775281
+WozCode__Claude-Opus-4.6,1,ATIF v1.2 (from Claude Code),prompt+completion per step,445,444,444,113.30279,1.675542,339.357046,,0.9977528089887641
+vix__claude-opus-4-7,1,ATIF v1.6,prompt is uncached only: add cached_tokens,445,441,441,30.424641,1.72475,62.363414,0.9090909090909091,0.9910112359550561
+Gemini_CLI__Gemini-3-Flash-Preview,1,Gemini CLI messages,tokens per message,445,440,440,183.942169,1.498594,206.14335,0.4806378132118451,0.9887640449438202
+ClaudeCode__GLM-4.7,1,Claude Code stream-json,usage per assistant message (its ATIF has zeros),445,445,445,523.316278,1.463436,3863.003273,0.334841628959276,1.0
+WOZCODE__Claude-Opus-4-7,1,Claude Code stream-json,usage incl. cache read/creation,445,410,410,49.988912,1.656678,60.91882,0.802247191011236,0.9213483146067416
+cchuter__minimax-m2.5,1,Claude Code stream-json,usage per message,445,442,442,92.805013,2.303838,288.06264,0.42630385487528344,0.9932584269662922
+Polaris__Claude-Opus-4.7-GPT-5.5-Gemini-3.1-Pro,1,Claude Code stream-json after a header line,usage incl. cache read/creation,445,444,444,251.881729,3.037959,263.699633,0.8220720720720721,0.9977528089887641
+grok-cli__grok-4.20-0309-reasoning,1,grok-cli JSON stream,usage per step_finish,496,310,310,61.103466,3.34952,74.635602,0.6276276276276276,0.625
+Mux__GPT-5.3-Codex,1,Mux JSON events,usage events,445,445,445,79.491391,1.493842,97.964466,0.7460674157303371,1.0
+Mux__Claude-Opus-4.6,1,Mux JSON events,usage events,445,445,445,374.780504,1.524236,394.104011,0.6651685393258427,1.0
+Mux__GPT-5.2,1,Mux JSON events,usage events,89,78,78,87.728646,0.308415,91.163748,0.6206896551724138,0.8764044943820225
+Mux__Claude-Opus-4.5,1,Mux JSON events,usage events,89,81,81,29.158923,0.296552,32.606015,0.5842696629213483,0.9101123595505618
+hookele__gpt5.1-codex-mini,1,hookele JSONL,usage per llm_call,445,443,443,36.499505,1.604992,58.19827,0.6139954853273137,0.9955056179775281
+OpenCode__Claude-Opus-4.5,1,OpenCode JSON events,tokens per step_finish,89,89,89,88.253282,0.291896,178.480523,0.5227272727272727,1.0
+clnkr__GPT-5.5,1,clnkr events + chat,usage per response,445,445,856,174.31346,1.943123,186.359582,0.6621621621621622,1.0
+Capy__GPT-5.5,1,key=value event log (previews only),tokens per iteration,445,445,445,64.228656,1.708345,79.318061,0.835214446952596,1.0
+Terminus2__GLM-5,2,ATIF v1.5,logged as 0: estimate,445,445,508,88.125131,2.785711,833.422013,0.5397196261682243,1.0
+Terminus2__Minimax-m2.5,2,ATIF v1.5,new tokens only (no context): estimate,445,445,445,51.501898,3.550494,67.555056,0.4292237442922374,1.0
+JJAgent__Multiple,2,"ATIF v1.5, several models",on some steps only; totals in final_metrics,890,890,890,588.643278,2.796284,603.703962,0.8707865168539326,1.0
+Deep-Agents__GPT-5.2-Codex,2,ATIF v1.2,none: estimate,445,445,445,31.946933,2.632782,44.320259,0.679814385150812,1.0
+NexAU-AHE__gpt-5.5,2,ATIF v1.6,none: estimate,445,445,445,30.139346,1.496409,40.615733,0.8498845265588915,1.0
+Wecode__GPT-5.5,2,ATIF v1.6,"none: estimate, scale to result.json total",445,445,445,208.527118,7.946453,329.565086,0.8808988764044944,1.0
+Simple-Codex__GPT-5.3-Codex,2,Codex text transcript (ATIF for 348 trials),"none: estimate, scale to result.json total",445,443,443,32.662919,1.74347,102.654521,0.7562642369020501,0.9955056179775281
+CodeBrain-1__GPT-5.3-Codex,2,ATIF v1.4 nested in agent JSON,none: estimate,445,409,409,49.011457,1.495246,78.220383,0.704954954954955,0.9191011235955057
+CodeBrain-1__Gemini-3-Pro-Preview,2,ATIF v1.4 nested in agent JSON,none: estimate,445,409,409,56.402019,1.494277,84.945706,0.6224719101123596,0.9191011235955057
+CodeBrain-1.5__GPT-5.3-Codex,2,ATIF v1.4 nested in agent JSON,none: estimate,445,412,412,29.517581,1.44048,65.234023,0.8171557562076749,0.9258426966292135
+dakou__qwen3-coder-480b,2,chat messages (JSON list),none: estimate,445,445,445,74.428345,2.101374,123.873725,0.275,1.0
+BashAgent__TermiGen-32B,2,episode prompt/response text,"estimate, scale to total",445,445,33186,45.107803,2.388875,57.855608,0.17142857142857143,1.0
+Simplai-Agent__Claude-Sonnet-4.6,2,episode prompt/response text,"estimate, scale to total",445,445,21286,37.220281,1.781102,49.194573,0.5420560747663551,1.0
+LemonCode__GPT-5.3-Codex,2,log lines: tool calls and results with exit codes,none: estimate,445,437,437,34.536958,2.672446,46.765277,0.8004587155963303,0.9820224719101124
+LemonHarness_GPT-5.3-CodeX,2,log lines: tool calls and results with exit codes,none: estimate,445,445,445,28.358878,1.579395,38.485014,0.8487584650112867,1.0
+Codelia__GPT-5.3-Codex,3,text log,none,445,445,445,38.807511,1.856029,47.877666,0.7573033707865169,1.0
+Forge__GPT-5.4,3,console text,none,445,445,445,54.217806,1.490634,102.944458,0.8179775280898877,1.0
+Forge__Gemini-3.1-Pro-Preview,3,console text,none,445,445,445,53.951089,1.55771,91.742702,0.786036036036036,1.0
+Forge__Opus-4.6,3,console text,none,445,445,445,29.424306,1.52066,57.181081,0.8179775280898877,1.0
+OpenSage__GPT-5.3-Codex,3,loguru text,none,445,396,396,25.844425,1.674731,67.030479,0.7949886104783599,0.8898876404494382
+OpenSage__Gemini-3-Pro-Preview,3,loguru text,none,445,424,424,106.975595,1.477137,139.19961,0.6575963718820862,0.952808988764045
+Dirac__Gemini-3-Flash-Preview,3,console text,none,445,445,445,39.908593,1.813511,48.93493,0.651685393258427,1.0
+pilot-real__claude-opus-4-6,3,TUI text,some token mentions,445,429,429,168.841345,1.604967,249.106445,0.8314350797266514,0.9640449438202248
+spoox-o-m__GPT-5.3-Codex,3,TUI text,some token mentions,445,332,332,174.575814,2.211827,190.611132,0.7210884353741497,0.7460674157303371
+spoox-o-m__GPT-5-Nano,3,TUI text (213 of 445 trials),none,445,213,213,99.940824,2.629439,151.804901,0.2219679633867277,0.4786516853932584
+Junie_CLI__Gemini-3-Flash-Preview-Gemini-3.1-Pro-Preview-Claude-Opus-4.6-GPT-5.3-Codex,3,ANSI console text,none,445,410,410,10.804589,1.533422,20.782421,0.7117117117117117,0.9213483146067416
+logos__claude-opus-4.6,3,runner text,none,445,435,435,9.687908,2.189518,19.207141,0.686046511627907,0.9775280898876404
+logos-ts__claude-opus-4.7,3,runner text,none,445,444,444,5.482272,2.888136,15.222609,0.8072562358276644,0.9977528089887641
+logos-latest__claude-opus-4.7,3,runner text,none,445,442,442,5.456224,1.7781,12.927156,0.851258581235698,0.9932584269662922
+MAYA__Claude-4.5-sonnet,3,final output text,none,445,440,440,5.837933,1.819132,42.088419,0.42696629213483145,0.9887640449438202
+MAYA__Claude-4.6-opus,3,final output text,none,445,414,414,10.877938,1.312406,20.070402,0.7191011235955056,0.9303370786516854
+just-another-coding-agent__GLM-5,3,"session JSONL, 8 GB",none,445,440,880,8008.454963,2.589864,8038.80445,0.4806378132118451,0.9887640449438202
+Ante__Gemini-3-Pro-Preview,3,final message only,none,445,444,444,1.430186,1.437578,15.966102,0.6501128668171557,0.9977528089887641
+Ante__Gemini-3.1-Pro-Preview,3,final message only,none,445,443,443,1.082477,1.734359,15.031459,0.7454545454545455,0.9955056179775281
+copilot-cli__claude-opus-4.6,3,final message only,none,445,444,444,0.300136,1.876159,14.473014,0.6072234762979684,0.9977528089887641
+Droid__Claude-Opus-4.6,3,final message only,none,445,423,423,0.448341,1.453084,10.505169,0.7052154195011338,0.950561797752809
+Droid__GPT-5.3-Codex,3,final message only,none,445,416,416,0.342139,1.486161,10.474058,0.7730337078651686,0.9348314606741573
+0error-Ledger__Claude-Opus-4.7,4,none,totals in result.json,445,0,0,0.0,2.579826,7.993597,0.7344398340248963,0.0
+Capy__Claude-Opus-4.6,4,none,none,445,0,0,0.0,1.833155,7.968986,0.7519582245430809,0.0
+Crux__Claude-Opus-4.6,4,none,totals in result.json,445,0,0,0.0,3.20421,10.339189,,0.0
+harness-agent__minimax-m2-7-highspeed,4,none,none,445,0,0,0.0,1.990396,9.704659,0.44575471698113206,0.0
+IndusAGICodingAgent__MiniMax-M2.7,4,none (setup logs only),logged as 0,445,0,0,0.0,2.566604,14.095327,0.45535714285714285,0.0
+IndusAGICodingAgent__gpt-5.3-codex,4,none (setup logs only),logged as 0,445,0,0,0.0,2.048934,13.405548,0.6850393700787402,0.0
+OB-1_GPT-5.3-Codex-Claude-Opus-4.5-Claude-Opus-4.6,4,none (setup logs only),none,445,0,0,0.0,1.345891,15.923294,0.7268623024830699,0.0
+OB-1_GPT-5.4-GPT-5.3-Codex-Claude-Opus-4.5-Claude-Opus-4.6,4,none (setup logs only),none,445,0,0,0.0,1.446325,16.123258,0.8265765765765766,0.0
+little-coder__qwen3.5-9b,4,none,none,445,0,0,0.0,1.732312,15.703072,0.09213483146067415,0.0
+little-coder__qwen3.6-35b-a3b,4,none,none,445,0,0,0.0,1.777368,12.634761,0.2425629290617849,0.0

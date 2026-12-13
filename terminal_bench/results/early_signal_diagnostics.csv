@@ -1,0 +1,8 @@
+diagnostic,value
+in-sample skill at 50% (mean over agents),0.07516213642375161
+in-sample unresolved one step before the end,0.9274527678198798
+held-out mean (f - y) at 0% of the run,0.01416184822739999
+held-out mean (f - y) at 25% of the run,0.019724008298221615
+held-out mean (f - y) at 50% of the run,0.01308772734663147
+held-out mean (f - y) at 75% of the run,0.002492305408080834
+held-out mean (f - y) one step before the end,-0.0037709835662400096
