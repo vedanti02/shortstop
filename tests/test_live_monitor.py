@@ -173,8 +173,54 @@ def test_report_scores_each_arm_and_the_difference(tmp_path):
     assert r["arms"]["a"]["true_rate"] == np.mean([s[0].outcome for s in base.values()])
     assert abs(r["paired"]["b"]["true_difference"] - np.mean([other[t][0].outcome - base[t][0].outcome for t in base])) < 1e-12
     assert 0 < r["arms"]["a"]["tokens_share"] <= 1
-    assert [a["level"] for a in r["alerts"]] == ["info"]
+    # 12 tasks: far fewer than MIN_STARTED_BOTH started in both arms, so the difference is flagged
+    assert [(a["level"], a["check"]) for a in r["alerts"]] == [("warning", "b vs a"), ("info", "records")]
     assert "| b |" in lm.render_report(r)
+    assert "pseudo_pair_interval" not in r["paired"]["b"]  # only on request
+    assert "Pseudo-pair" not in lm.render_report(r)
+
+
+def test_report_counts_tasks_started_in_both_arms_and_warns_below_the_threshold(tmp_path, monkeypatch):
+    data, _, base, _, rec_a, rec_b = two_arms(tmp_path)
+    r = lm.report(data, ["a", "b"], baseline="a")
+    started = sum(lm.estimator_steps(rec_a[t]) > 0 and lm.estimator_steps(rec_b[t]) > 0 for t in base)
+    assert r["paired"]["b"]["started_both"] == started < lm.MIN_STARTED_BOTH
+    warning = next(a for a in r["alerts"] if a["check"] == "b vs a")
+    assert warning["level"] == "warning" and f"only {started} task(s)" in warning["message"]
+    monkeypatch.setattr(lm, "MIN_STARTED_BOTH", started)
+    r = lm.report(data, ["a", "b"], baseline="a")
+    assert [(a["level"], a["check"]) for a in r["alerts"]] == [("info", "records")]
+
+
+def test_pseudo_pair_interval():
+    p1 = 0.2
+    mean, half = lm.pseudo_pair_interval(np.zeros(50), p1)  # no task disagreed: width remains
+    assert mean == 0 and np.isclose(half, 1.96 * np.sqrt(2 / p1**2 / (51 * 50)))
+    d = np.array([0, 0, 4.5, 0, -1.2, 0, 0, 0.3])
+    spread = np.square(d - d.mean()).sum() + 2 / p1**2
+    assert np.isclose(lm.pseudo_pair_interval(d, p1)[1], 1.96 * np.sqrt(spread / (9 * 8)))
+    assert lm.pseudo_pair_interval(d, p1)[1] > lm.interval(d)[1]
+    assert np.isnan(lm.pseudo_pair_interval(d[:1], p1)[1]) and np.isnan(lm.pseudo_pair_interval(d, 0.0)[1])
+
+
+def test_report_adds_the_pseudo_pair_interval_on_request(tmp_path, capsys):
+    data, _, base, other, rec_a, rec_b = two_arms(tmp_path)
+    r = lm.report(data, ["a", "b"], baseline="a", pseudo_pair=True)
+    est = {name: {t: lm.record_estimate(rec[t], None if rec[t]["stopped_early"] else runs[t][0].outcome) for t in runs}
+           for name, runs, rec in [("a", base, rec_a), ("b", other, rec_b)]}
+    d = [est["b"][t] - est["a"][t] for t in base]
+    p1 = np.mean([(rec_a[t]["continue_probs"][0] + rec_b[t]["continue_probs"][0]) / 2 for t in base])
+    row = r["paired"]["b"]
+    assert np.isclose(row["mean_p1"], p1)
+    assert np.isclose(row["pseudo_pair_half_width"], lm.pseudo_pair_interval(d, p1)[1])
+    assert np.allclose(row["pseudo_pair_interval"], [np.mean(d) - row["pseudo_pair_half_width"],
+                                                     np.mean(d) + row["pseudo_pair_half_width"]])
+    assert row["pseudo_pair_verdict"] == lm.verdict_of(np.mean(d), row["pseudo_pair_half_width"])
+    # everything the default report gives is unchanged
+    plain = lm.report(data, ["a", "b"], baseline="a")
+    assert {k: v for k, v in row.items() if not k.startswith(("pseudo_pair", "mean_p1"))} == plain["paired"]["b"]
+    assert lm.main(["report", "--data", str(data), "--arms", "a", "b", "--baseline", "a", "--pseudo-pair"]) == 0
+    assert "Pseudo-pair interval (rule of thumb)" in capsys.readouterr().out
 
 
 def test_report_checks_records_and_seeds(tmp_path, capsys):

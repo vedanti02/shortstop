@@ -29,7 +29,7 @@ and differ only in how each run's stopping uniform is drawn and which interval i
         run of a stratum with the same chance to start (a whole number of 1/N slices), and the
         interval of balanced.proven_variance, which adds each started run's own estimate of the
         noise from its later steps. A narrower interval for the same tokens. Proven in
-        predictor/THEORY_BALANCED.md, Theorem B4 (draft, to be checked by a second reader).
+        predictor/THEORY_BALANCED.md, Theorem B4 (re-derived by a second reader; not peer reviewed).
     rt.plan(task_ids, design="balanced-unproven")
         The earlier balanced design, kept for comparison: every run keeps its own step-1 reach
         probability, and the interval is balanced.design_variance with the finite-population
@@ -93,6 +93,7 @@ from balanced import (
     proven_variance,
     stratified_uniforms,
 )
+from crossfit_shift import MODEL_SCALE, crossfit_shifts, floored_variance, rescore
 from step_features import RunFeatures, gold_info
 
 from shortstop import rr_estimate
@@ -215,16 +216,49 @@ class Runtime:
         return f
 
     def target(self, f: float, r_rel: float) -> float:
+        """The policy at meta.json's floor and kappa (a plan uses its own: Plan.target)."""
         k, floor = self.meta["kappa"], self.meta["floor"]
         return float(np.clip(k * np.sqrt(f * (1 - f) / max(r_rel, 1e-6)), floor, 1.0))
 
-    def plan(self, task_ids: list[str], seed: int = 0, design: str = "standard") -> Plan:
+    def kappa_for(self, floor: float) -> float:
+        """kappa tuned for this reach floor: meta["kappa"] at meta["floor"], otherwise the table
+        meta["kappa_by_floor"] that `export.py runtime --floor` writes."""
+        if abs(floor - float(self.meta["floor"])) < 1e-12:
+            return float(self.meta["kappa"])
+        for key, kappa in self.meta.get("kappa_by_floor", {}).items():
+            if abs(float(key) - floor) < 1e-12:
+                return float(kappa)
+        raise ValueError(f"no kappa tuned for floor {floor} in this runtime (floor {self.meta['floor']}, "
+                         f"kappa_by_floor {sorted(self.meta.get('kappa_by_floor', {}))}): derive one with "
+                         "`python predictor/export.py runtime --from <runtime folder> --floor ...`, or give kappa=")
+
+    def floor_for(self, n_tasks: int) -> float:
+        """The reach floor for a batch of n_tasks under meta["floor_rule"], a list of [most tasks,
+        floor] written by `export.py runtime --floor-rule`: the floor of the first entry whose size
+        is at least n_tasks, and meta["floor"] for larger batches or without a rule."""
+        for size, floor in sorted(self.meta.get("floor_rule", [])):
+            if n_tasks <= size:
+                return float(floor)
+        return float(self.meta["floor"])
+
+    def plan(self, task_ids: list[str], seed: int = 0, design: str = "standard", *,
+             floor: float | str | None = None, kappa: float | None = None, crossfit: bool = False,
+             model_floor: float | bool = 0.0) -> Plan:
         """Plan a batch: design "standard" (independent stopping, proven interval), "balanced"
         (balanced stopping with equal chances, proven in THEORY_BALANCED.md) or
-        "balanced-unproven" (the earlier balanced design). See the module docstring."""
+        "balanced-unproven" (the earlier balanced design). See the module docstring.
+
+        floor: the reach floor p_min of this batch. None (the default) is meta["floor"], as before;
+        a number is that floor, with the kappa tuned for it (kappa_for); "auto" applies
+        meta["floor_rule"] to the batch size (floor_for). kappa overrides the tuned kappa.
+        crossfit, model_floor: the balanced design's cross-fitted logit shift and scaled model floor
+        (model_floor=True for c = 0.61, or c itself); both off by default."""
         if design not in DESIGNS:
             raise ValueError(f"design must be one of {sorted(DESIGNS)}, not {design!r}")
-        return DESIGNS[design](self, task_ids, np.random.default_rng(seed))
+        if floor == "auto":
+            floor = self.floor_for(len(task_ids))
+        return DESIGNS[design](self, task_ids, np.random.default_rng(seed), floor=floor, kappa=kappa,
+                               crossfit=crossfit, model_floor=model_floor)
 
 
 class Run:
@@ -249,7 +283,7 @@ class Run:
             p = self.plan.p1[self.task_id]  # the step-1 probability the plan was built with
         else:
             f, r = self.plan.rt.predict(self.task_id, self.state)
-            p = min(self.reach[-1], self.plan.rt.target(f, r / self.plan.scale))
+            p = min(self.reach[-1], self.plan.target(f, r / self.plan.scale))
         if self.u < p:
             self.reach.append(p)
             return True
@@ -301,18 +335,34 @@ class Run:
 
 
 class Plan:
-    """One evaluation batch. The two designs below differ only in uniforms() and half_width()."""
+    """One evaluation batch. The designs below differ only in uniforms() and half_width() (and,
+    for the balanced design's options, score())."""
 
     design = ""
     needs_every_task = False
+    takes_recipe = False  # whether crossfit and model_floor apply (the balanced design)
 
-    def __init__(self, rt: Runtime, task_ids: list[str], rng):
+    def __init__(self, rt: Runtime, task_ids: list[str], rng, floor: float | None = None,
+                 kappa: float | None = None, crossfit: bool = False, model_floor: float | bool = 0.0):
         self.rt, self.task_ids = rt, list(task_ids)
+        self.floor = float(rt.meta["floor"]) if floor is None else float(floor)
+        if not 0 < self.floor <= 1:
+            raise ValueError(f"the floor must be in (0, 1], not {self.floor}")
+        self.kappa = rt.kappa_for(self.floor) if kappa is None else float(kappa)
+        self.crossfit = bool(crossfit)
+        self.model_scale = MODEL_SCALE if model_floor is True else float(model_floor or 0.0)
+        if (self.crossfit or self.model_scale) and not self.takes_recipe:
+            raise ValueError(f"crossfit and model_floor are options of design='balanced', not {self.design!r}")
         self.step0 = {t: rt.predict(t, rt.tracker(t)) for t in self.task_ids}
         self.scale = float(np.mean([r for _, r in self.step0.values()]))
-        self.p1 = {t: rt.target(f, r / self.scale) for t, (f, r) in self.step0.items()}
+        self.p1 = {t: self.target(f, r / self.scale) for t, (f, r) in self.step0.items()}
         self.u = dict(zip(self.task_ids, self.uniforms(rng)))
         self.runs: dict[str, Run] = {}
+
+    def target(self, f: float, r_rel: float) -> float:
+        """This batch's policy, clip(kappa sqrt(f (1 - f) / r), floor, 1) with the plan's floor and
+        kappa; Runtime.target with the defaults."""
+        return float(np.clip(self.kappa * np.sqrt(f * (1 - f) / max(r_rel, 1e-6)), self.floor, 1.0))
 
     def uniforms(self, rng) -> np.ndarray:
         """Each run's stopping uniform, in task order."""
@@ -343,13 +393,19 @@ class Plan:
         if unended:
             raise RuntimeError(f"{len(unended)} run(s) neither stopped nor finished, e.g. "
                                f"{', '.join(unended[:3])}: call finish(outcome) when a run ends")
-        est = np.array([r.estimate() for r in runs])
-        half = self.half_width(ids, runs, est)
+        est, half, extra = self.score(ids, runs)
         score = float(est.mean())
         return {"design": self.design, "score": score, "interval": (score - half, score + half),
                 "half_width": half, "tasks": len(runs), "runs_started": int(sum(len(r.reach) > 0 for r in runs)),
                 "runs_finished": int(sum(r.finished for r in runs)), "tokens": int(sum(r.tokens for r in runs)),
-                "shift": self.rt.shift, "slope": self.rt.slope}
+                "shift": self.rt.shift, "slope": self.rt.slope, "floor": self.floor, "kappa": self.kappa,
+                "crossfit": self.crossfit, "model_floor": self.model_scale, **extra}
+
+    def score(self, ids: list[str], runs: list[Run]) -> tuple[np.ndarray, float, dict]:
+        """The per-run estimates the score averages, the interval's half-width, and any extra
+        fields of the result."""
+        est = np.array([r.estimate() for r in runs])
+        return est, self.half_width(ids, runs, est), {}
 
 
 class StandardPlan(Plan):
@@ -374,13 +430,14 @@ class BalancedPlan(Plan):
 
     design = "balanced"
     needs_every_task = True
+    takes_recipe = True
 
     def uniforms(self, rng) -> np.ndarray:
         if len(self.task_ids) < 2:
             raise ValueError("the balanced designs need at least 2 tasks")
         p1 = np.array([self.p1[t] for t in self.task_ids])[None, :]
         f0 = np.array([self.step0[t][0] for t in self.task_ids])[None, :]
-        u, strata, p_common = equal_chance_uniforms(p1, f0, self.rt.meta["block"], rng, self.rt.meta["floor"])
+        u, strata, p_common = equal_chance_uniforms(p1, f0, self.rt.meta["block"], rng, self.floor)
         self.stratum = dict(zip(self.task_ids, strata[0]))
         # every run of a stratum gets the same chance to start; later steps are capped at it,
         # because each reach probability is at most the one before
@@ -394,6 +451,40 @@ class BalancedPlan(Plan):
                                   row([self.stratum[t] for t in ids]), row([omega_hat(r.f, r.reach) for r in runs]),
                                   len(runs))
         return float(student_t.ppf(0.975, df[0]) * np.sqrt(var[0]))
+
+    def score(self, ids: list[str], runs: list[Run]) -> tuple[np.ndarray, float, dict]:
+        """With crossfit, each stratum's runs are re-scored with the predictor shifted by a logit
+        shift fitted on the other strata's finished runs (crossfit_shift.py); with model_floor, each
+        stratum's variance term is at least c sum (1 / P_1 - 1) g0 (1 - g0). See the module
+        docstring. Without either, the plain estimates and balanced.proven_variance."""
+        if not (self.crossfit or self.model_scale):
+            return super().score(ids, runs)
+        plain = np.array([r.estimate() for r in runs])
+        stratum = np.array([self.stratum[t] for t in ids])
+        extra = {}
+        if self.crossfit:
+            f0 = np.array([r.f[0] for r in runs])
+            y = np.array([r.f[-1] if r.finished else 0.0 for r in runs])  # weight 0 if unknown
+            w = np.array([1 / r.reach[-1] if r.finished else 0.0 for r in runs])
+            shifts = crossfit_shifts(f0, y, w, stratum)
+            moved = [rescore(r.f, r.reach, r.finished, a) for r, a in zip(runs, shifts)]
+            est = np.array([e for _, e in moved])
+            g0 = np.array([g[0] for g, _ in moved])
+            omega = np.array([omega_hat(g, r.reach) for (g, _), r in zip(moved, runs)])
+            strata = range(int(stratum.max()) + 1)
+            extra = {"crossfit_shift": [float(shifts[stratum == h][0]) for h in strata],
+                     "uncalibrated_score": float(plain.mean())}
+        else:
+            est, g0 = plain, np.array([r.f[0] for r in runs])
+            omega = np.array([omega_hat(r.f, r.reach) for r in runs])
+        started = np.array([len(r.reach) > 0 for r in runs])
+        args = [x[None, :] for x in (est, g0, started, stratum, omega)]
+        if self.model_scale:
+            p1 = np.array([self.p1[t] for t in ids])[None, :]
+            var, df = floored_variance(*args, p1, self.model_scale)
+        else:
+            var, df = proven_variance(*args, len(runs))
+        return est, float(student_t.ppf(0.975, df[0]) * np.sqrt(var[0])), extra
 
 
 class UnprovenBalancedPlan(Plan):

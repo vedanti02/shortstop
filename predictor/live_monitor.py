@@ -4,7 +4,8 @@
         --runs data/tool_ab/runs/baseline [--reference data/tool_ab/qwen-baseline.jsonl] \
         [--grades data/tool_ab/eval/baseline.json] [--watch 60] [--json] [--strict]
     python -I predictor/live_monitor.py report --data data/tool_ab --arms baseline descriptions \
-        [--baseline baseline] [--truth data/tool_ab_full] [--logs data/predictor/live] [--json]
+        [--baseline baseline] [--truth data/tool_ab_full] [--logs data/predictor/live] [--json] \
+        [--pseudo-pair]
 
 status   During the batch, from the adapter's decision log and the plug-in's run folder (a run's
          <task>/<task>.traj.json appears when it ends): progress, tokens spent, a running score on
@@ -18,6 +19,15 @@ report   After grading, from tool_ab/convert.py's output (<agent>.jsonl, .stops.
          +/- 1.96 sd / sqrt(n) of the per-task estimates), and each arm minus the baseline arm,
          paired by task. --truth points at full runs of the same arms, to show the true values
          and the share of full-run tokens spent.
+
+A/B differences. With shared stop draws most paired differences are exactly 0, and the normal
+interval for a difference is unreliable when few tasks started in both arms: in replay
+(predictor/results/paired_ab.md) it then misses real differences far more often than 5%, always
+on the side of 0. Each paired row counts the tasks started in both arms, and a warning is raised
+below MIN_STARTED_BOTH of them. --pseudo-pair also reports a rule-of-thumb interval (a
+heuristic, not a proven one): the normal interval with one pseudo-win and one pseudo-loss of size
+1 / mean P_1 added to the spread of the per-task differences, P_1 being each task's chance to start
+(its first continue probability). In replay it covered 96-100% at 100 tasks.
 
 Every stop record is checked: as many predictions as continue probabilities, every prediction in
 [0, 1] and probability in (0, 1], s = len(continue_probs) - stopped_early, a reach probability
@@ -47,6 +57,11 @@ from shortstop import rr_estimate
 
 Z = 1.96
 FLOOR = 0.05
+# Below this many tasks started in both arms, the normal interval for an A/B difference is unreliable:
+# in replay it covered a real difference 88-95% of the time on average, 67-91% for the worst pair,
+# against 94-95% (worst pair 91-93%) from 50 on (predictor/results/paired_ab.md, "The warning in
+# live_monitor.py"; results/paired_ab_started.csv). report() warns below it.
+MIN_STARTED_BOTH = 50
 # how a run can end by itself; any other exit status is an infrastructure error
 # (tool_ab/shortstop_plugin/status.py, AGENT_OUTCOMES)
 AGENT_ENDINGS = {"Submitted", "LimitsExceeded", "TimeExceeded", "RepeatedFormatError",
@@ -99,6 +114,24 @@ def interval(values) -> tuple[float, float]:
     if len(values) < 2:
         return (float(values.mean()) if len(values) else float("nan")), float("nan")
     return float(values.mean()), float(Z * values.std(ddof=1) / np.sqrt(len(values)))
+
+
+def pseudo_pair_interval(values, mean_p1: float) -> tuple[float, float]:
+    """A rule of thumb for an A/B difference (a heuristic, not proven): the normal interval with
+    one pseudo-win and one pseudo-loss of size 1 / mean_p1, a disagreeing task that started at the
+    batch's mean chance of starting, added to the spread of the n per-task differences:
+    mean +/- 1.96 sqrt((sum (d - mean)^2 + 2 / mean_p1^2) / ((n + 1) n)). It keeps a width when
+    no disagreeing task happened to start (predictor/results/paired_ab.md)."""
+    values = np.asarray(values, float)
+    n = len(values)
+    if n < 2 or not 0 < mean_p1 <= 1:
+        return (float(values.mean()) if n else float("nan")), float("nan")
+    spread = float(np.square(values - values.mean()).sum()) + 2 / mean_p1**2
+    return float(values.mean()), float(Z * np.sqrt(spread / ((n + 1) * n)))
+
+
+def verdict_of(diff: float, half: float) -> str:
+    return "better" if diff - half > 0 else "worse" if diff + half < 0 else "no detectable difference"
 
 
 # -- reading ---------------------------------------------------------------------------------------
@@ -355,8 +388,10 @@ def render_status(s: dict) -> str:
 # -- report ------------------------------------------------------------------------------------------
 
 def report(data: Path, arms: list[str], baseline: str | None = None, truth: Path | None = None,
-           logs: Path | None = None, prefix: str = "qwen-") -> dict:
-    out, alerts, per_task = {"arms": {}, "paired": {}}, [], {}
+           logs: Path | None = None, prefix: str = "qwen-", pseudo_pair: bool = False) -> dict:
+    """Each arm's score and, with a baseline, each arm minus the baseline. pseudo_pair=True adds
+    the rule-of-thumb interval for each difference (pseudo_pair_interval)."""
+    out, alerts, per_task, records = {"arms": {}, "paired": {}}, [], {}, {}
     seeds, shifts = {}, {}
     for arm in arms:
         agent = f"{prefix}{arm}"
@@ -407,6 +442,7 @@ def report(data: Path, arms: list[str], baseline: str | None = None, truth: Path
             per_task[arm + "/truth"] = {t: full[t]["outcome"] for t in common}
         out["arms"][arm] = row
         per_task[arm] = est
+        records[arm] = {t: runs[t]["record"] for t in est}
     if len({json.dumps(sorted(map(str, v))) for v in seeds.values()}) > 1 or any(len(v) > 1 for v in seeds.values()):
         alerts.append(alert("warning", "seeds", f"the arms' stop records use different seeds {seeds}: "
                                                 "an A/B test needs the same seed in every arm"))
@@ -420,8 +456,22 @@ def report(data: Path, arms: list[str], baseline: str | None = None, truth: Path
             common = sorted(set(per_task[arm]) & set(per_task[baseline]))
             d = [per_task[arm][t] - per_task[baseline][t] for t in common]
             diff, half = interval(d)
-            verdict = "better" if diff - half > 0 else "worse" if diff + half < 0 else "no detectable difference"
-            row = {"tasks": len(common), "difference": diff, "half_width": half, "verdict": verdict}
+            started_both = sum(estimator_steps(records[arm][t]) > 0 and estimator_steps(records[baseline][t]) > 0
+                               for t in common)
+            row = {"tasks": len(common), "difference": diff, "half_width": half, "verdict": verdict_of(diff, half),
+                   "started_both": started_both, "nonzero_differences": int(np.count_nonzero(d))}
+            if common and started_both < MIN_STARTED_BOTH:
+                alerts.append(alert("warning", f"{arm} vs {baseline}",
+                                    f"only {started_both} task(s) started in both arms (fewer than {MIN_STARTED_BOTH}): "
+                                    "the normal interval for the difference is unreliable here and can miss a real "
+                                    "difference on the side of 0; see --pseudo-pair (a rule of thumb)"))
+            if pseudo_pair:
+                p1 = [np.mean([records[a][t]["continue_probs"][0] for a in (arm, baseline)]) for t in common]
+                mean_p1 = float(np.mean(p1)) if p1 else float("nan")
+                _, pp_half = pseudo_pair_interval(d, mean_p1)
+                row.update({"mean_p1": mean_p1, "pseudo_pair_half_width": pp_half,
+                            "pseudo_pair_interval": [diff - pp_half, diff + pp_half],
+                            "pseudo_pair_verdict": verdict_of(diff, pp_half)})
             if truth and f"{arm}/truth" in per_task:
                 ta, tb = per_task[f"{arm}/truth"], per_task[f"{baseline}/truth"]
                 both = [t for t in common if t in ta and t in tb]
@@ -442,11 +492,18 @@ def render_report(r: dict) -> str:
         lines.append(f"| {arm} | {x['tasks']} | {x['score']:.3f} ({x['interval'][0]:.3f} to {x['interval'][1]:.3f}) | "
                      f"{x['started']} | {x['stopped_early']} | {x['tokens'] / 1e6:.2f}M | {true} | {share} |")
     if r["paired"]:
-        lines += ["", "| Change | Tasks | Difference (95% interval) | Verdict | True difference |", "| --- | --- | --- | --- | --- |"]
+        pp = any("pseudo_pair_interval" in x for x in r["paired"].values())
+        extra = " Pseudo-pair interval (rule of thumb) | Its verdict |" if pp else ""
+        lines += ["", f"| Change | Tasks | Difference (95% interval) | Verdict | True difference |{extra}",
+                  "| --- | --- | --- | --- | --- |" + (" --- | --- |" if pp else "")]
         for arm, x in r["paired"].items():
             true = f"{x['true_difference']:+.3f}" if "true_difference" in x else ""
+            cells = ""
+            if pp:
+                lo, hi = x["pseudo_pair_interval"]
+                cells = f" {lo:+.3f} to {hi:+.3f} | {x['pseudo_pair_verdict']} |"
             lines.append(f"| {arm} | {x['tasks']} | {x['difference']:+.3f} ({x['difference'] - x['half_width']:+.3f} to "
-                         f"{x['difference'] + x['half_width']:+.3f}) | {x['verdict']} | {true} |")
+                         f"{x['difference'] + x['half_width']:+.3f}) | {x['verdict']} | {true} |{cells}")
     lines += [""] + [f"{a['level'].upper():9s}{a['check']}: {a['message']}" for a in r["alerts"]]
     return "\n".join(lines)
 
@@ -474,13 +531,15 @@ def main(argv: list[str] | None = None) -> int:
     rp.add_argument("--truth", type=Path)
     rp.add_argument("--logs", type=Path)
     rp.add_argument("--prefix", default="qwen-")
+    rp.add_argument("--pseudo-pair", action="store_true",
+                    help="also report the rule-of-thumb (heuristic) pseudo-pair interval for each A/B difference")
     for p in (st, rp):
         p.add_argument("--json", action="store_true")
         p.add_argument("--strict", action="store_true")
     args = parser.parse_args(argv)
 
     if args.command == "report":
-        r = report(args.data, args.arms, args.baseline, args.truth, args.logs, args.prefix)
+        r = report(args.data, args.arms, args.baseline, args.truth, args.logs, args.prefix, args.pseudo_pair)
         print(json.dumps(r, indent=1) if args.json else render_report(r))
         return exit_code(r["alerts"], args.strict)
     while True:

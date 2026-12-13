@@ -1,8 +1,8 @@
 # Early stopping for coding-agent evaluation: the experiments and their results
 
-This note lists every experiment on PR #9's branch in plain language. For
-each one it gives the question, what was done, the result and what it means. It also summarizes
-Vedanti's related experiments (PR #10) and the literature we checked. The full tables, protocols and
+This note lists every experiment on PR #9's branch in plain language, and the Dec 12 round that
+followed it (section I). For each one it gives the question, what was done, the result and what it
+means. It also summarizes Vedanti's related experiments (PR #10) and the literature we checked. The full tables, protocols and
 commands are in [NEW_TASKS.md](NEW_TASKS.md), and the method itself is in [README.md](README.md).
 
 ## The idea in one example
@@ -38,7 +38,7 @@ question: **what information makes the predictor good?**
 
 ## Everything at a glance
 
-| # | Experiment | Question | Answer | Key number | NEW_TASKS |
+| # | Experiment | Question | Answer | Key number | NEW_TASKS § or write-up |
 | --- | --- | --- | --- | --- | --- |
 | A1 | Cold-start curve | How much do earlier runs of the tasks matter? | Everything: no earlier runs, no saving | 100% → 56% with ~30 earlier agents | 1 |
 | A2 | Vedanti's warm start, held out | Does her curve hold for new tasks? | Yes once tasks are known; her k = 0 is not a new benchmark | 79% (hers) vs 100% (held out) | 15 |
@@ -59,6 +59,16 @@ question: **what information makes the predictor good?**
 | E1 | Prompt caching | Does caching stack with early stopping? | Yes | run cost ~16% | 12 |
 | F1 | Live scout-seeded runs | Does it work live on new tasks? | Yes, all intervals cover | 6–12% of tokens | 11, 15 |
 | F2 | Live A/B warm start | Does Vedanti's warm start work live? | Yes, with tighter intervals | 8–12% of tokens | 15 |
+| I1 | Fair headline | Does stopping inside a run beat the best step-0 design, with honest intervals? | Slightly, on Verified only | 0.946 Verified; 0.997 temporal; 0.994 SWE-rebench | robustness.md |
+| I2 | IRT and TITRATE | Does model-based fill-in beat us at equal tokens? | On one scaffold, below ~25% of tokens; only ours has valid intervals | RMSE 1.9 vs 2.1 pts at 112 tasks | irt_baselines.md |
+| I3 | Small batches | Does the interval hold at 50–100 tasks? | Not quite, without a fix | 93.8% (worst 90.0%) at 100 tasks | small_batch.md |
+| I4 | Worst case | Can the batch fix agents unlike the training agents? | Yes: cross-fitted shift + model floor | worst agent 0.65×, coverage 95.9% | worst_case.md |
+| I5 | A/B differences | What can an A/B test claim? | Only large effects | 84–88% of full runs; ~17 pts at 500 tasks | paired_ab.md |
+| I6 | Final recipe | Which settings, and how good are they? | Balanced + model floor; cross-fit from 200 tasks | 43.4% actual, coverage 95.8% / 94.7% | final_recipe.md |
+| I7 | Recipe in the runtime | Can the runtime run the recipe? | Yes; the live plug-in not yet | matches the simulation | runtime.py |
+| I8 | Terminal-Bench 2.0 | Does it hold on another benchmark? | Yes, and ours beats IRT across scaffolds | 1.003 vs step-0; TITRATE +0.6 to +1.9 pts | terminal_bench/RESULTS.md |
+| I9 | The recipe live | Does the final recipe work live, as replay predicts? | Yes: 3 of 3 intervals cover, behaviour matches replay | 19% of tokens; 0.60 of full-run compute | live_recipe.md |
+| I10 | The cross-fitted shift live | Does the after-batch correction work live at 200 tasks? | Yes: 3 of 3 cover; it changes little for this agent, as replay predicts | 10–14% of tokens; 0.58–0.63 of full-run compute | live_recipe_200.md |
 
 ## A. Where the savings come from
 
@@ -386,6 +396,180 @@ review is [LITERATURE.md](LITERATURE.md).
 - **Our estimator** is a known construction (the Rhee–Glynn coupled sum). The survey found no work
   that combines random within-run stopping with reweighting for agents.
 
+## I. The Dec 12 round: a fair comparison, a final recipe and a second benchmark
+
+This round prepared the work for a paper. Every number is a replay of logged runs on SWE-bench
+Verified (37 agents, each held out in turn) unless stated. "Actual" compute uses the real spread of
+the estimates over replicates; "reported" uses the interval's width. An interval that is too narrow
+lowers only the reported number.
+
+### I1. The headline against the best baselines (Steps 1–3)
+
+**Question.** Is stopping inside a run cheaper than the best method that decides before a run
+starts, with honest intervals? Does the gap survive without the predictor's gold-dependent
+features, for later agents, and on another benchmark?
+
+**What was done.** PPI++ and stratified PPI++ joined the baselines; compute at the actual spread;
+three seeds; a gold-free predictor; a temporal split (κ tuned only on earlier agents); SWE-rebench
+(36 configurations). [results/robustness.md](results/robustness.md).
+
+**Result.** In-run stopping against stratified active PPI: 0.946 [0.917, 0.972] (seeds pooled),
+0.957 [0.929, 0.983] gold-free, 0.997 [0.968, 1.028] on the temporal split and 0.994
+[0.967, 1.029] on SWE-rebench. PPI++ covers only 92.4–92.8%; at equal actual precision ours needs
+0.86–0.91 of its compute.
+
+**What it means.** The in-run gain is about 5% on Verified and gone on the temporal split and
+SWE-rebench. The large saving comes from knowing the tasks (A1), not from watching the run.
+
+### I2. IRT and TITRATE as competitors (Step 4)
+
+**Question.** At equal tokens, how do tinyBenchmarks' IRT estimators and a TITRATE-style method
+(regularized 2PL, tasks picked by information, fill-in, stop at ε = 4) compare with ours?
+
+**Result.** Below about 25–30% of the tokens the TITRATE-style method is more accurate (RMSE 1.9
+against 2.1 points at 112 tasks). Ours has the better worst agent (3.2 against 5.7 points) and the
+only valid intervals; TITRATE fails on kimi-k2-instruct. IRT is not biased for the newer agents on
+Verified. [results/irt_baselines.md](results/irt_baselines.md).
+
+**What it means.** On one scaffold, model-based fill-in is competitive at small budgets, and our
+edge is validity and the worst case. I8 shows that this changes across scaffolds.
+
+### I3. Small batches (Step 5)
+
+**Question.** Does the interval hold at 50–100 tasks?
+
+**Result.** At 100 tasks the old default covers 93.8% on average and 90.0% for the worst agent.
+Bootstrap, Bernstein and betting intervals are too wide to use, and capping the weights biases the
+estimate. A higher floor (p_min 0.1) helped, until I6 made it unnecessary.
+[results/small_batch.md](results/small_batch.md).
+
+### I4. The worst case (Step 6)
+
+**Question.** An agent much weaker than the training agents can cost more than full runs. Can the
+batch itself fix that?
+
+**What was done.** A logit shift fitted after the batch, each stratum's from the other strata's
+finished runs (cross-fitting keeps the estimate unbiased), and a scaled model floor on the variance
+(c = 0.61). [results/worst_case.md](results/worst_case.md).
+
+**Result.** The most expensive agent drops to 0.65× of full runs. With the shift: 43.4% reported
+(42.1% actual), coverage 94.5% (worst agent 91.4%); with the floor too: 95.9% (worst 94.5%) at
+48.4% reported (43.5% actual).
+
+### I5. A/B differences (Step 7)
+
+**Question.** What can an A/B comparison of two agents claim at 100 and at 500 tasks?
+
+**Result.** With shared draws a difference needs 84–88% of full-run compute on the Qwen runs (each
+arm alone 48–60%): the predictor's help cancels in the difference. At 100 tasks no realistic effect
+is detectable; at 500 the smallest effect found 80% of the time is about 17 points (full runs:
+about 6). False positives stay under 5%. `live_monitor.py --pseudo-pair` adds a safer interval and
+warns when fewer than 50 tasks started in both arms. If the baseline's full run exists, stop only
+the variant. [results/paired_ab.md](results/paired_ab.md).
+
+### I6. Calibration on both sides, and the final recipe
+
+**Question.** With the same calibration on both sides, does stopping inside a run still win? Which
+settings should a user pick?
+
+**Result.** Calibrated on both sides, in-run stopping needs 0.936 [0.899, 0.969] of stratified
+active PPI's compute on Verified, 0.975 [0.948, 1.003] on the temporal split and 0.957
+[0.942, 0.974] on SWE-rebench, and 0.78–0.88 of PPI++'s. The final recipe is:
+- the balanced design;
+- its proven interval with the scaled model floor;
+- the learned-remaining-cost policy at p_min 0.05;
+- the cross-fitted shift from 200 tasks per batch;
+- p_min 0.1 for A/B tests of about 100 tasks.
+
+On Verified at 500 tasks it covers 95.8% (worst agent 94.7%) at 43.4% actual compute, and the most
+expensive agent needs 0.59× of full runs. It is the only method whose worst agent covers at least
+94.5% at both 100 and 500 tasks. [results/final_recipe.md](results/final_recipe.md).
+
+**What it means.** The in-run saving over the best step-0 design is small (2.5–6%). The recipe's
+value is an honest interval at every batch size and a much better worst case.
+
+### I7. The recipe in the runtime
+
+`runtime.py` plans the balanced design with a floor, the cross-fitted shift and the scaled model
+floor. `export.py runtime --floor` and `--floor-rule` write the plans. `recipe_check.py` replays
+logged batches through the runtime and matches the simulation. The OpenHands live plug-in runs the
+recipe with `run_modal.py --design balanced`, which plans the batch before any run starts (I9);
+the mini-swe-agent plug-in still runs only the standard design.
+
+### I8. Terminal-Bench 2.0, a second benchmark (Step 8)
+
+**Question.** Do the results hold on a different benchmark with many scaffolds?
+
+**What was done.** 42 leaderboard submissions were converted. A frozen split held 32 development,
+10 test and 32 history-only agents, and the test agents were scored once, after everything was
+frozen. [../terminal_bench/RESULTS.md](../terminal_bench/RESULTS.md).
+
+**Result.**
+- **No early signal.** The step-0 prediction is good (AUC 0.87) but does not improve during the run,
+  so no richer trajectory predictor was built.
+- **Ties the best step-0 design.** In-run stopping against stratified active PPI: 1.003
+  [0.953, 1.065]. PPI++ under-covers again (91.1%).
+- **IRT is biased across scaffolds.** The TITRATE-style method runs +0.6 to +1.9 points high, and
+  ours is more accurate than it and p-IRT from about 10% of the tokens.
+
+**What it means.** The SWE-bench pattern holds, and our advantage over IRT shows up where IRT's
+assumptions fail. There are only 10 test agents, so the IRT gap is noisy.
+
+### I9. The final recipe live (Dec 13)
+
+**Question.** Does the final recipe work in a live run, and does it behave as the replays predict?
+
+**What was done.**
+- **The run:** OpenHands with Qwen3-Coder on SWE-bench Verified tasks 0–100, whose Nov 29 full runs
+  solved 54%, with three independent plans (seeds 1–3).
+- **The recipe at 100 tasks:** the balanced design, p_min 0.05, κ 0.866 and the scaled model floor.
+  The predictor was not calibrated on this agent.
+- **How it ran:** `run_modal.py --design balanced` makes the plan before any run starts. Runs that
+  never take step 1 (66 per seed) get no sandbox.
+- [results/live_recipe.md](results/live_recipe.md).
+
+**Result.**
+- **All three intervals contain 0.54:** 0.477 (0.289–0.665), 0.443 (0.243–0.643) and 0.544
+  (0.399–0.688).
+- **Tokens:** 17–21% of full runs'.
+- **Every live decision matches its plan.** There were no failures, and the Modal cost was $3.15.
+- **The live runs match a replay** of the same recipe on the full runs (300 plans) in tokens (19%),
+  interval width (±0.18 against full runs' ±0.10) and finished runs. The replay puts this agent at
+  0.60 of full runs' compute at equal precision.
+
+**What it means.** The recipe runs live as designed and as replayed, saving about 40% here with an
+uncalibrated predictor on a scaffold it was not trained on. Three seeds check the machinery, not
+the coverage rate. The cross-fitted shift (200+ tasks) is tested live in I10.
+
+### I10. The cross-fitted shift live, at 200 tasks (Dec 13)
+
+**Question.** From 200 tasks the recipe adds an after-batch correction, the cross-fitted shift. Does
+it work live, and what does it change?
+
+**What was done.**
+- **The run:** the same agent on Verified tasks 100–300, whose full runs (Vedanti's, PR #10) solved
+  95 of 199 (0.477). Three plans (seeds 1–3).
+- **The recipe at 200 tasks:** the balanced design in 4 groups, p_min 0.05, κ 0.570, the scaled
+  model floor and the cross-fitted shift. The predictor was not calibrated: its mean first guess was
+  0.618, too high by about 0.6 in logit.
+- **How it ran:** 44 of 200 runs start per plan. The new tasks' sandbox images were built before the
+  GPU server started (`run_modal.py --build-images`).
+- [results/live_recipe_200.md](results/live_recipe_200.md).
+
+**Result.**
+- **All three intervals contain 0.477:** 0.511 (0.319–0.704), 0.585 (0.440–0.729) and 0.462
+  (0.327–0.597).
+- **The shift pointed the right way** (11 of 12 group shifts negative) and never hurt. It moved the
+  estimates by at most 0.015 and narrowed the intervals by 0–8%, as the replay predicts for an agent
+  this close to the training agents.
+- **Tokens:** 10–14% of full runs' (estimated: those full runs' tokens are not on this machine).
+  Compute at equal precision: 0.58–0.63 of full runs', against 0.62–0.67 without the shift.
+- **Every live decision matches its plan**, with no failures. The Modal cost was about $4.25.
+
+**What it means.** The after-batch correction runs live as designed and is safe. For this agent it
+matters little; its large replay gains are for agents far from the training agents, which remain
+untested live.
+
 ## What it all means
 
 1. **The savings come from knowing the tasks before the batch.** That knowledge can come from other
@@ -396,13 +580,23 @@ review is [LITERATURE.md](LITERATURE.md).
 3. **Reading the task text or watching the run helps little.** Mid-run signals arrive too late, and
    the one that arrives early (Jev reading messages) costs more than it saves.
 4. **It works live.** Five live runs on tasks the predictor never saw all covered the truth with
-   6–12% of the tokens.
+   6–12% of the tokens. The final recipe's live runs covered too: three at 100 tasks, which behaved
+   as its replay predicts (I9), and three at 200 tasks with the after-batch correction (I10).
+5. **Against the strongest fair baselines the in-run gain is small.** Calibrated on both sides,
+   stopping inside a run saves 2.5–6% over stratified active PPI. PPI++ looks as cheap only because
+   its interval is too narrow. The final recipe's value is an interval that covers at every batch
+   size and a much better worst case (I1, I6).
+6. **The pattern holds on Terminal-Bench.** There, across many scaffolds, our estimator also beats
+   IRT fill-in from about 10% of the tokens (I8). On a single scaffold IRT fill-in is more accurate
+   at small budgets (I2).
 
 ## Open questions
 
 - Learned calibration in the live plug-in, with its coverage dip fixed (C2).
 - More live runs per setup, to measure compute live, and a paired A/B comparison across arms (F2).
-- A weight cap or the balanced design, against single surprises (F1).
+- The cross-fitted shift live on an agent far from the training agents, where the replays show its
+  large gains (I10), and the balanced design in the mini-swe-agent plug-in (I7). Weight caps are
+  ruled out: they bias the estimate (I3).
 - A cheaper progress reader, and confirming "found the code?" on other runs (D3).
 - A lasting harness fix for the Dec 4 break (F3).
 
@@ -415,10 +609,21 @@ review is [LITERATURE.md](LITERATURE.md).
   - [results/live_warm_start.md](results/live_warm_start.md): the Dec 4 live runs and the outage.
   - [LITERATURE.md](LITERATURE.md): the literature review on IRT, tinyBenchmarks, TITRATE and
     estimation.
+  - The Dec 12 round (section I): [results/robustness.md](results/robustness.md),
+    [results/irt_baselines.md](results/irt_baselines.md),
+    [results/small_batch.md](results/small_batch.md), [results/worst_case.md](results/worst_case.md),
+    [results/paired_ab.md](results/paired_ab.md), [results/final_recipe.md](results/final_recipe.md),
+    [../terminal_bench/FEASIBILITY.md](../terminal_bench/FEASIBILITY.md) with
+    [../terminal_bench/RESULTS.md](../terminal_bench/RESULTS.md), and the live run,
+    [results/live_recipe.md](results/live_recipe.md), [results/live_recipe_200.md](results/live_recipe_200.md).
 - **Scripts** (`predictor/`). `new_tasks.py`, `task_features.py`, `related_runs.py`, `probes.py`,
   `probe_gain.py`, `restarts.py`, `llm_difficulty.py`, `llm_embed.py`, `babel_llm.sh`,
   `similar_agents*.py`, `new_tasks_rebench.py`, `code_reader.py`, `seeded_runtime.py`,
   `cache_cost.py`, `jev_judge.py`, `seeded_baseline_runtime.py`, `online_calibration.py`,
-  `irt_check.py`, `repeatability.py`, `run_arm_pinned.py`.
+  `irt_check.py`, `repeatability.py`, `run_arm_pinned.py`. For the Dec 12 round: `baselines.py`
+  (now with PPI++ and the temporal split), `budget_curves.py`, `irt_baselines.py`,
+  `small_batch.py`, `worst_case.py`, `crossfit_shift.py`, `paired_ab.py`, `paired_ab_warm.py`,
+  `combined_calibration.py`, `final_recipe.py`, `recipe_check.py` and `live_balanced.py`;
+  Terminal-Bench's are in `terminal_bench/`.
 - **Results.** The CSVs in `predictor/results/` that each script writes.
 - **Run data** (`data/`) is not in the repository; NEW_TASKS.md lists the commands that produce it.

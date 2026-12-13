@@ -61,8 +61,9 @@ it is an option (`--seeds 3`) next to the single-seed models.
   same task passing one time and failing the next. No predictor can remove it.
 - A run's outcome becomes predictable only at the very end, when the hidden tests run.
 
-**Still open:** only one agent has run live so far (everything else replays logged runs), the
-balanced design's proof needs a second reader, and very weak agents are still expensive. See
+**Still open:** every live run so far uses one model, Qwen3-Coder-30B (everything else replays
+logged runs), the balanced design's proof has had a second reader but no peer review, and very
+weak agents are still expensive. See
 [What this does not show yet](#what-this-does-not-show-yet).
 
 ## Contents
@@ -123,33 +124,41 @@ two things only: how the stop/continue draws are made, and which interval is rep
 | --- | --- | --- | --- |
 | Stop/continue draws | Each run draws its own random number | Dealt evenly within groups of 50 different tasks with similar predictions (one run per task); every task of a group gets the same chance to start | Dealt evenly within the same groups; each task keeps its own chance to start |
 | Interval | mean ± 1.96 sd / √n, Vedanti's (`coverage/experiments.py`) | Design-based, plus each started run's own estimate of its later-step noise, with a t quantile (`balanced.py: proven_variance`) | Design-based, with a t quantile (`balanced.py: design_variance`) |
-| Proven? | Yes: `coverage/THEORY.md`, Theorem 2a | Yes: [THEORY_BALANCED.md](THEORY_BALANCED.md), Theorem B4 (still needs a second reader) | No, and slightly too narrow in general (THEORY_BALANCED.md, Section 4) |
+| Proven? | Yes: `coverage/THEORY.md`, Theorem 2a | Yes: [THEORY_BALANCED.md](THEORY_BALANCED.md), Theorem B4 (re-derived by a second reader; not peer reviewed) | No, and slightly too narrow in general (THEORY_BALANCED.md, Section 4) |
 | Compute for the reported width, Verified / SWE-rebench | 47.7% / 52.4% | 45.4% / 49.8% | 43.2% / 48.0% |
 | Coverage on Verified, mean / worst agent | 94.8% / 92.5% | 95.2% / 93.6% | 94.6% / 92.9% |
 | Agents costing more than full runs (Verified) | 2 of 37 | 1 of 37 | 1 of 37 |
 
 The score is exactly unbiased under all three designs (Lemma 1); only the interval differs.
 
-**Which one to use.**
+**Which one to use.** The Dec 12 replay study settled this
+([results/final_recipe.md](results/final_recipe.md)).
 
-- **`standard`** is the default. Its interval rests on the textbook central limit theorem
-  (Theorem 2a), and it is probably the better choice for small batches and for agents the
-  predictor already judges well.
-- **`balanced`** for a large batch of tasks, when narrower intervals for the same tokens matter.
-  - It is much cheaper for agents the predictor misjudges, such as agents much weaker than the
-    37 training agents (gpt-oss-120b: 83% of full-run compute, against 124% under `standard`).
-    For agents the predictor judges well it can cost slightly more than `standard`: it is
-    cheaper for 23 of the 37 Verified agents, and 5% cheaper overall.
-  - It only helps across a batch: it needs the task list before the first run starts, and
-    enough tasks to form groups and to measure the spread within them. It works with 500 tasks;
-    below about 150 to 250 tasks `standard` probably gives narrower intervals (a rough estimate,
-    not yet measured; see the caveats under "Balanced stopping decisions and the three designs").
-  - Until a second reader has checked THEORY_BALANCED.md, label its intervals "design-based,
-    proof under review".
+- **The final recipe: `balanced` with the scaled model floor, at every batch size.**
+  - `plan(task_ids, design="balanced", floor=0.05, kappa=0.866, model_floor=True)`, and from 200
+    tasks per batch `kappa=0.570, crossfit=True`. `export.py runtime --floor` and `--floor-rule`
+    write such plans. Give κ: the runtime's own κ for floor 0.05 (0.387) was tuned without the
+    model floor, and with it the recipe needs about 1% more compute at 500 tasks, 4% at 200, 9% at
+    100 and 22% at 50 (`results/final_recipe.md`, "The κ grid").
+  - On Verified it covers 95.7% (100 tasks) and 95.8% (500 tasks) on average, and at least 94.7%
+    for every agent, at 49.1% and 43.4% of full-run compute (actual spread). At 500 tasks the most
+    expensive agent needs 0.59× of full runs.
+  - It is much cheaper than `standard` for agents the predictor misjudges, such as agents much
+    weaker than the 37 training agents.
+  - It needs the task list before the first run starts.
+  - A second reader has re-derived THEORY_BALANCED.md step by step (its Section 6), but it has
+    not been peer reviewed; label its intervals "design-based (THEORY_BALANCED.md, Theorem B4)".
+- **`standard`** is still the default: it needs no plan, and it is the only design the
+  mini-swe-agent plug-in can run (each run's draw comes from the seed and the task id). The
+  OpenHands plug-in runs the recipe with `run_modal.py --design balanced`, which plans the batch
+  first. The standard interval is too narrow for small batches: at 100 tasks it covers 93.7% on
+  average and 89.7% for the worst agent.
 - **`balanced-unproven`** only to compare with earlier results: its interval is slightly too
   narrow in general.
 - **Comparing agents or tool versions:** use the same design for every arm, so the intervals
-  mean the same thing.
+  mean the same thing. With about 100 tasks per arm, use p_min 0.1 and read the difference with
+  `live_monitor.py --pseudo-pair` ([results/paired_ab.md](results/paired_ab.md);
+  [results/final_recipe.md](results/final_recipe.md), section 4).
 
 **Step 1. Build the models once.**
 
@@ -359,10 +368,12 @@ and run the plug-in with `predictor/` on the import path:
 - **Settings once.** The settings go to the predictor only; the policy without settings uses the
   predictor's session, so the two cannot drift apart between a base config and an arm's overlay.
   A policy given settings must be given exactly the predictor's.
-- **Standard design only.** The plug-in draws each task's random number itself, from the seed and
-  the task, which is right for independent stopping. The balanced designs deal the numbers across
-  a group of tasks, so they would need the plug-in to take each task's number from the plan; at
-  100 tasks per arm `standard` is the better choice anyway.
+- **Designs.** The plug-in draws each task's random number itself, from the seed and the task,
+  which is right for the standard design. The balanced design deals the numbers across the batch,
+  so it is planned once before any run starts (`plugin_adapter.make_plan`, with settings
+  `design: balanced` and `plan: <file>`). The OpenHands plug-in takes each task's number from the
+  plan (`run_modal.py --design balanced`); this mini-swe-agent plug-in cannot yet, so it runs
+  `standard` only.
 - **For an A/B test** give every arm the same `calibrate_from` (the baseline's earlier runs) and
   the same seed: the arms then share step-0 predictions and random numbers, so they stop at
   matching points.
@@ -1104,6 +1115,39 @@ python -m shortstop_openhands.convert --runs $F/runs --report $F/eval/openhands-
 python -I predictor/live_monitor.py report --data $S --arms verified --prefix live- --truth data/openhands_live/truth
 ```
 
+**The final recipe live (the balanced design).** `run_modal.py --design balanced` plans the batch
+before any sandbox starts (`plan.json` in `--out`): each task's random number and its stratum's
+step-1 chance. Only the runs that take step 1 get a sandbox; the others are decided and recorded
+on the launching machine by the same controller and adapter. Grade the runs that reached their
+end, as above, into `<out>/eval/`. Then `live_balanced.py` checks every run against the plan and
+scores the batch with runtime.py's balanced interval and the scaled model floor
+(`results/live_recipe.md` has our runs):
+
+```bash
+python openhands_plugin/swebench/run_modal.py --mode stop --slice 0:100 -w 4 --seed 1 --design balanced \
+    --floor 0.05 --kappa 0.8658 --model-floor 0.61 --out data/openhands_live/recipe_s1
+python -I predictor/live_balanced.py data/openhands_live/recipe_s1 \
+    --full data/openhands_live/full data/openhands_live/full_b --name live_recipe
+```
+
+Use the recipe's κ for the batch size: 0.8658 below 200 tasks, 0.5696 from 200
+(`final_recipe.rule_kappa`). From 200 tasks `live_balanced.py` adds the cross-fitted shift to the
+final recipe's score, and shows the batch without it for comparison. When the tasks' full runs are
+not on the machine, `--truth` takes their resolve rate instead (`results/live_recipe_200.md`). For
+tasks never run on the Modal account, first run the same `run_modal.py` command with
+`--build-images -w 16`: it builds the sandbox images of the runs that start, a few minutes per
+task, before the GPU server is woken.
+
+```bash
+python openhands_plugin/swebench/run_modal.py --mode stop --slice 100:300 -w 4 --seed 1 --design balanced \
+    --floor 0.05 --kappa 0.5696 --model-floor 0.61 --out data/openhands_live/recipe200_s1
+python -I predictor/live_balanced.py data/openhands_live/recipe200_s1 --truth 0.4774 --name live_recipe_200
+```
+
+If sandboxes fail to start with `CERTIFICATE_VERIFY_FAILED` (a python.org Python on macOS finds no
+CA bundle; uploading the repository to Modal needs one), run with
+`SSL_CERT_FILE=$(python -c 'import certifi; print(certifi.where())')`.
+
 The report gives the score and its 95% interval, the runs started and stopped early, the tokens as a
 share of the full runs', and the checks on every stop record.
 
@@ -1204,7 +1248,7 @@ existence, size, row counts and licence were checked against the Hugging Face AP
 | `nebius/SWE-rebench-leaderboard-trajectories` | 27,348 / 221 | 30 models, 52 configs (common scaffold plus Claude Code, Codex, Cursor) | 5 runs per task; reasoning-effort panels | per run, with cost | CC-BY-4.0, 0.67 GB, one schema | Held-out agents on a second, fresh benchmark; luck; A/B |
 | `JetBrains-Research/SWE-TaskFlow-SWE-Bench-Pro-Trajectories` | 25,200 / 700 | 4 models, mini-swe-agent | 3 prompt conditions × 3 runs | per call | "other" (terms to check), 6.3 GB | A/B with real prompt changes, the closest proxy for tool changes |
 | `nvidia/Open-SWE-Traces` | 1.14M | 6 open models × 5 scaffolds | ~2 runs per task in some configs; 3 reasoning efforts | none | CC-BY-4.0, 98 GB | Training volume; scaffold A/B pairs (stream, do not store) |
-| `harborframework/terminal-bench-2-leaderboard` | ~75 agents × 89 tasks × ≥5 trials | ~75 agent+model combos | ≥5 trials per task | per step for some agents | Apache-2.0, ≥4.4 GB, >100K files | Held-out agents and luck outside coding; formats vary by agent |
+| `harborframework/terminal-bench-2-leaderboard` | 32,803 trials / 89 tasks | 75 agent+model submissions | mostly 5 trials per task | per step for 43 submissions (28 with token counts) | Apache-2.0, 40 GB, 513K files (rechecked Dec 12, 2026; frozen since May 2026) | Held-out agents and luck outside coding; 13 log formats (`terminal_bench/FEASIBILITY.md`) |
 | SWE-bench Verified, non-mini submissions (`swe-bench-submissions` bucket, `verified/`) | ~120 systems × 500 | ~120 scaffold+model systems | 1 run | varies | none stated | More held-out agents on our 500 tasks; free-form formats |
 
 Smaller or weaker fits: `nebius/Longtail-SWE-trajectories` (6,666 runs, 11 models, 3 runs
@@ -1767,7 +1811,8 @@ without knowing the agent.
 The two steps this check left open are now done (see "Balanced stopping decisions and the three
 designs"): the per-step version deals each run's stopping number within groups of similar
 tasks, and a design-based variance estimator gives the matching interval. Its proof
-(THEORY_BALANCED.md) required one fix to the estimator, and still needs a second reader.
+(THEORY_BALANCED.md) required one fix to the estimator; a second reader has since re-derived it
+(its Section 6).
 
 ## Theory note: the variance objective aims at the same predictor as log loss
 
@@ -1785,18 +1830,21 @@ levers above are information that arrives early and agent-level calibration.
 
 ## What this does not show yet
 
-- **Two live checks, both small.** OpenHands with Qwen3-Coder-30B ran live on 100 Verified tasks
-  with the stopping rule in the loop (`results/live_openhands_verified.md`), and mini-swe-agent
-  with the same model ran the four tool A/B arms live on 100 tasks ("Live result" in
-  `tool_ab/README.md`). Every other number comes from replaying logged runs, the rehearsal
-  through Rishi's real plug-in included. The live stop runs start only 5 to 8 runs per batch of
-  50 (16 of 100 in the tool A/B run), so they check that the error bars hold. For OpenHands the
-  saving is measured by replaying the live full runs; the tool A/B run's token share (7 to 10%)
-  is measured directly against its full run.
-- **The balanced design's proof needs a second reader.** THEORY_BALANCED.md proves the
-  `balanced` interval from standard results and every identity is checked numerically, but
-  nobody has yet read it step by step. `runtime.py` defaults to the standard design, whose
-  interval Theorem 2a proves.
+- **Few live checks, all with one model.** Qwen3-Coder-30B has made 17 live early-stopped runs,
+  every one with its 95% interval around the full-run rate: 9 with mini-swe-agent (the four tool
+  A/B arms, "Live result" in `tool_ab/README.md`; three scout-seeded and two warm-started runs,
+  `results/live_seeded_search.md` and `results/live_warm_start.md`) and 8 with OpenHands (three
+  on 100 Verified tasks, `results/live_openhands_verified.md`, and five on 200 more, PR #10 and
+  EXPERIMENTS.md section G). Every other number comes from replaying logged runs, the rehearsal
+  through Rishi's real plug-in included. Each live stop run starts only a few runs (5 to 8 per
+  batch of 50 in the first OpenHands runs, 16 of 100 in the tool A/B run), so the live runs
+  check that the error bars hold; one draw per setting cannot measure coverage. For OpenHands
+  the saving is measured by replaying the live full runs; the tool A/B run's token share (7 to
+  10%) is measured directly against its full run.
+- **The balanced design's proof has not been peer reviewed.** THEORY_BALANCED.md proves the
+  `balanced` interval from standard results, every identity is checked numerically, and a second
+  reader re-derived each step (its Section 6). `runtime.py` defaults to the standard design,
+  whose interval Theorem 2a proves.
 - **The balanced design needs a batch.** It needs the task list before the first run starts and,
   by a rough estimate not yet measured, at least 150 to 250 tasks for its interval to beat the
   standard one. Every design, as built, takes the task list up front (`standard` only to scale

@@ -1,0 +1,49 @@
+dataset,design,interval,bin,tests_differ,coverage,tests_null,false_positive
+qwen,"recipe, shared shift",normal,"[30, 40)",1643,0.935484,417,0.0431655
+qwen,"recipe, shared shift",normal,"[40, 50)",3157,0.95217,783,0.037037
+qwen,"recipe, shared shift",normal,"[60, 80)",1633,0.962645,413,0.0653753
+qwen,"recipe, shared shift",normal,"[80, 100)",3168,0.952967,788,0.0609137
+qwen,"recipe, shared shift",normal,"[100, 150)",14399,0.950691,3599,0.0511253
+qwen,"recipe, shared shift",pseudo-pair,"[30, 40)",1643,0.967133,417,0.0311751
+qwen,"recipe, shared shift",pseudo-pair,"[40, 50)",3157,0.969591,783,0.0280971
+qwen,"recipe, shared shift",pseudo-pair,"[60, 80)",1633,0.968769,413,0.0556901
+qwen,"recipe, shared shift",pseudo-pair,"[80, 100)",3168,0.958018,788,0.0520305
+qwen,"recipe, shared shift",pseudo-pair,"[100, 150)",14399,0.955483,3599,0.0441789
+qwen,"recipe, shift per arm",normal,"[30, 40)",1643,0.92818,417,0.0479616
+qwen,"recipe, shift per arm",normal,"[40, 50)",3157,0.943617,783,0.0472542
+qwen,"recipe, shift per arm",normal,"[60, 80)",1633,0.955909,413,0.0750605
+qwen,"recipe, shift per arm",normal,"[80, 100)",3168,0.94697,788,0.0659898
+qwen,"recipe, shift per arm",normal,"[100, 150)",14399,0.945205,3599,0.0525146
+qwen,"recipe, shift per arm",pseudo-pair,"[30, 40)",1643,0.958612,417,0.0263789
+qwen,"recipe, shift per arm",pseudo-pair,"[40, 50)",3157,0.961672,783,0.0319285
+qwen,"recipe, shift per arm",pseudo-pair,"[60, 80)",1633,0.965095,413,0.062954
+qwen,"recipe, shift per arm",pseudo-pair,"[80, 100)",3168,0.955177,788,0.0558376
+qwen,"recipe, shift per arm",pseudo-pair,"[100, 150)",14399,0.951177,3599,0.0455682
+verified,"recipe, shared shift",normal,"[20, 30)",5451,0.926252,1211,0.017341
+verified,"recipe, shared shift",normal,"[30, 40)",10706,0.942275,2083,0.0316851
+verified,"recipe, shared shift",normal,"[40, 50)",208,0.966346,18,0
+verified,"recipe, shared shift",normal,"[50, 60)",5673,0.946413,1269,0.0441292
+verified,"recipe, shared shift",normal,"[60, 80)",19036,0.947731,3718,0.0481442
+verified,"recipe, shared shift",normal,"[80, 100)",22940,0.949956,4837,0.0481704
+verified,"recipe, shared shift",normal,"[100, 150)",16986,0.950194,3364,0.0502378
+verified,"recipe, shared shift",pseudo-pair,"[20, 30)",5451,0.991194,1211,0.00247729
+verified,"recipe, shared shift",pseudo-pair,"[30, 40)",10706,0.973006,2083,0.0168027
+verified,"recipe, shared shift",pseudo-pair,"[40, 50)",208,0.980769,18,0
+verified,"recipe, shared shift",pseudo-pair,"[50, 60)",5673,0.972501,1269,0.0157604
+verified,"recipe, shared shift",pseudo-pair,"[60, 80)",19036,0.963595,3718,0.0338892
+verified,"recipe, shared shift",pseudo-pair,"[80, 100)",22940,0.961029,4837,0.0355592
+verified,"recipe, shared shift",pseudo-pair,"[100, 150)",16986,0.957141,3364,0.0419144
+verified,"recipe, shift per arm",normal,"[20, 30)",5451,0.920015,1211,0.031379
+verified,"recipe, shift per arm",normal,"[30, 40)",10706,0.932841,2083,0.0432069
+verified,"recipe, shift per arm",normal,"[40, 50)",208,0.942308,18,0
+verified,"recipe, shift per arm",normal,"[50, 60)",5673,0.93707,1269,0.0520095
+verified,"recipe, shift per arm",normal,"[60, 80)",19036,0.940324,3718,0.0554061
+verified,"recipe, shift per arm",normal,"[80, 100)",22940,0.943374,4837,0.0533388
+verified,"recipe, shift per arm",normal,"[100, 150)",16986,0.945014,3364,0.0529132
+verified,"recipe, shift per arm",pseudo-pair,"[20, 30)",5451,0.986975,1211,0.00990917
+verified,"recipe, shift per arm",pseudo-pair,"[30, 40)",10706,0.96516,2083,0.0259241
+verified,"recipe, shift per arm",pseudo-pair,"[40, 50)",208,0.971154,18,0
+verified,"recipe, shift per arm",pseudo-pair,"[50, 60)",5673,0.966508,1269,0.0197006
+verified,"recipe, shift per arm",pseudo-pair,"[60, 80)",19036,0.957974,3718,0.0411512
+verified,"recipe, shift per arm",pseudo-pair,"[80, 100)",22940,0.956146,4837,0.0401075
+verified,"recipe, shift per arm",pseudo-pair,"[100, 150)",16986,0.952549,3364,0.0460761

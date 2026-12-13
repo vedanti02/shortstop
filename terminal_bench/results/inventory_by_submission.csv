@@ -1,0 +1,76 @@
+submission,jobs,trials,trial_results,tasks,files,mb,agent_mb,trajectory_json,agent_file_kinds,job_results
+Terminus2__DeepSeek-V3.2,1,445,445,89,36720,8374.018945,8339.15258,445,"debug.json, prompt.txt, recording.cast, response.txt, terminus_#.pane, trajectory.json, trajectory.summarization-#-answers.json, trajectory.summarization-#-questions.json, trajectory.summarization-#-summary.json",1
+just-another-coding-agent__GLM-5,15,445,445,89,8137,8039.181331,16.332304,0,"command.txt, install.sh, just-another-coding-agent.txt, return-code.txt, stdout.txt",15
+terminus-2__AfterQuery-GPT-OSS-20B,1,445,445,89,45260,4873.301893,4856.795869,445,"debug.json, prompt.txt, recording.cast, response.txt, terminus_#.pane, trajectory.json, trajectory.summarization-#-answers.json, trajectory.summarization-#-questions.json, trajectory.summarization-#-summary.json",1
+ClaudeCode__GLM-4.7,1,445,445,89,12898,3863.034844,3841.209144,440,"#-#-#d#-adc#-#d#a#c#d#-agent-#-#-#d#-adc#-#d#a#c#d#.json, #-#-#d#-adc#-#d#a#c#d#.jsonl, #-#-#d#-adc#-#d#a#c#d#.txt, #-#ad#-#c#b-#-b#bac#b#-agent-#-#ad#-#c#b-#-b#bac#b#.json, #-#ad#-#c#b-#-b#bac#b#.jsonl, #-#ad#-#c#b-#-b#bac#b#.txt, #-#c#-#a#d-#-d#f#ad#b-agent-#-#c#-#a#d-#-d#f#ad#b.json, #-#c#-#a#d-#-d#f#ad#b.jsonl, #-#c#-#a#d-#-d#f#ad#b.txt, #-#c#-#bf#-#ce-#b#c#fdf#-agent-#-#c#-#bf#-#ce-#b#c#fdf#.json, #-#c#-#bf#-#ce-#b#c#fdf#.jsonl, #-#c#-#bf#-#ce-#b#c#fdf#.txt",1
+Terminus2__Kimi-k2.5,1,445,445,89,4492,3141.391767,3099.721734,442,"recording.cast, terminus_#.pane, trajectory.json",1
+Terminus2__GLM-4.7,1,445,445,89,4503,3138.385505,3074.17788,435,"recording.cast, terminus_#.pane, trajectory.json",1
+Terminus2__GLM-5,1,445,445,89,3768,833.456695,816.094339,445,"build-pov-ray__BZSVpnZ-summarization-#-answers.debug.json, build-pov-ray__BZSVpnZ-summarization-#-questions.debug.json, build-pov-ray__BZSVpnZ-summarization-#-summary.debug.json, build-pov-ray__Ntx#Hf#-summarization-#-answers.debug.json, build-pov-ray__Ntx#Hf#-summarization-#-questions.debug.json, build-pov-ray__Ntx#Hf#-summarization-#-summary.debug.json, build-pov-ray__QbkeUYo-summarization-#-answers.debug.json, build-pov-ray__QbkeUYo-summarization-#-questions.debug.json, build-pov-ray__QbkeUYo-summarization-#-summary.debug.json, build-pov-ray__TaPWkA#-summarization-#-answers.debug.json, build-pov-ray__TaPWkA#-summarization-#-questions.debug.json, build-pov-ray__TaPWkA#-summarization-#-summary.debug.json",1
+JJAgent__Multiple,2,890,890,89,5372,604.139529,588.643278,890,trajectory.json,2
+Judy__Gemini-3.1-Pro-Preview,5,445,445,89,3900,536.527201,529.051461,445,"#_input.json, #_output.json, judy_log.txt, judy_result.txt, judy_system_log.txt, trajectory-#v#kslh.json, trajectory.json",5
+Judy__Claude-Opus-4.6,5,445,445,89,4808,516.573527,508.274188,445,"#_input.json, #_output.json, error.log, judy_log.txt, judy_result.txt, judy_system_log.txt, setup.log, trajectory-#qk#nw#m.json, trajectory.json",5
+Mux__Claude-Opus-4.6,5,445,445,89,5798,394.147563,385.329009,0,"command.txt, install.sh, return-code.txt, stderr.txt, stdout.txt",5
+Meta-Harness__Claude-Opus-4.6,1,445,445,89,51612,342.913067,333.07201,445,"prompt.txt, recording.cast, response.txt, terminus_#.pane, trajectory.json",1
+WozCode__Claude-Opus-4.6,1,445,445,89,11165,339.359543,330.492684,444,"#-#-#-#-#f#c#ca#.jsonl, #-#-#-b#c#-ec#e#d#bbf.jsonl, #-#-#-b#f-ed#c#eec#.jsonl, #-#-#e#-a#e#-#c#d#e#.jsonl, #-#b-#bc#-b#e-e#fae#d#.jsonl, #-#fed-#e#-af#-#b#bb#b.jsonl, #-c#d#-#ad#-bc#a-#e#e#c#.jsonl, #-db#d-#dfe-a#-#a#b#cabb.jsonl, #-de#b-#dce-#-#de#ba#bf.jsonl, #-ef#a-#f#-a#ad-f#c#f#ba#b#.jsonl, #-f#b#-#bd-b#c-#a#fccb#d.jsonl, #-ff#c-#d-b#a-#d#b#d#d#d.jsonl",0
+Wecode__GPT-5.5,1,445,445,89,5413,329.600227,313.004768,445,"#-advanced-features.scm, #-factorial.scm, #-fibonacci.scm, #-higher-order.scm, #-interactive-io.scm, #-list-operations.scm, #-mutual-recursion.scm, #-progn-sequencing.scm, #-simple-io.scm, README.md, __init__.py, accumulator_patterns.scm",1
+Terminus-KIRA__Gemini-3.1-Pro-Preview,1,445,445,89,3606,301.763142,291.380584,445,"recording.cast, terminus_#.pane, trajectory.json",1
+Terminus-KIRA__Claude-Opus-4.6,1,445,445,89,3631,292.740373,280.664014,442,"recording.cast, terminus_#.pane, trajectory.json",1
+Gemini_CLI__Gemini-3.1-Pro-Preview,1,445,445,89,6189,289.573635,279.731966,443,"command.txt, gemini-cli.trajectory.json, gemini-cli.txt, install.sh, return-code.txt, stdout.txt, trajectory.json",1
+cchuter__minimax-m2.5,1,445,445,89,9325,288.102134,276.053816,0,"#-#-#b#-#bf#-e#e#dd#aa#a.jsonl, #-#-#f#-#b#d-#f#ebfea#ed.jsonl, #-#b-#c#-b#ce-#d#f#c#.jsonl, #-#bd#-#e#-#ebe-#aff#fd#.jsonl, #-#e#-#e#-b#a#-b#aa#.jsonl, #-aae#-#e-b#-#aa#c#c.jsonl, #-c#-#-#c#-#e#abc#.jsonl, #a#-#b#-#-be#-#d#dbc#f.jsonl, #a#-#d#-#-#da#-#ab#.jsonl, #a#-#d#-#fdf-ab#-f#a#d#cd.jsonl, #a#-#db#-#f-#c-#e#e#b#.jsonl, #a#-#dbc-#e-ab#-#d#e#d#.jsonl",1
+Polaris__Claude-Opus-4.7-GPT-5.5-Gemini-3.1-Pro,1,445,445,89,3399,264.195928,254.422428,0,"polaris-ml-events.jsonl, polaris-workers.jsonl, polaris.txt",1
+pilot-real__claude-opus-4-6,1,445,445,89,6610,249.136137,242.366626,0,"command.txt, install.sh, pilot-result.json, return-code.txt, stderr.txt, stdout.txt",1
+Gemini_CLI__Gemini-3-Flash-Preview,1,445,445,89,5733,206.175332,196.502908,0,"command.txt, gemini-cli.trajectory.json, gemini-cli.txt, install.sh, return-code.txt, stdout.txt",1
+spoox-o-m__GPT-5.3-Codex,1,445,445,89,4787,190.646406,179.283494,0,"command.txt, install.sh, return-code.txt, stdout.txt",1
+clnkr__GPT-5.5,1,445,445,89,3565,187.0795,0.0,0,,1
+OpenCode__Claude-Opus-4.5,1,89,89,89,1065,178.489014,176.626834,0,"command.txt, install.sh, opencode.txt, return-code.txt, stdout.txt",1
+spoox-o-m__GPT-5-Nano,1,445,445,89,4664,151.846685,104.643877,0,"command.txt, install.sh, return-code.txt, stdout.txt",1
+OpenSage__Gemini-3-Pro-Preview,5,445,445,89,5214,139.241691,131.525029,0,"command.txt, config.toml, install.sh, return-code.txt, stdout.txt, trace.txt",5
+dakou__qwen3-coder-480b,1,445,445,89,7144,124.779228,112.757984,0,"command.txt, install.sh, return-code.txt, stderr.txt, stdout.txt, trial.log, trial_#.log",1
+Forge__GPT-5.4,1,445,445,89,5293,102.975904,96.44115,0,"command.txt, forge-output.txt, install.sh, return-code.txt, stdout.txt",1
+Simple-Codex__GPT-5.3-Codex,1,445,445,89,6032,102.68856,94.476158,348,"codex.txt, command.txt, install.sh, return-code.txt, stderr.txt, stdout.txt, trajectory.json",1
+Mux__GPT-5.3-Codex,5,445,445,89,5797,98.007307,90.008329,0,"command.txt, install.sh, return-code.txt, stderr.txt, stdout.txt",5
+Forge__Gemini-3.1-Pro-Preview,1,445,445,89,5277,91.775126,84.97046,0,"command.txt, forge-output.txt, install.sh, return-code.txt, stdout.txt",1
+Mux__GPT-5.2,1,89,89,89,1384,91.172675,89.438747,0,"command.txt, install.sh, mux-tokens.json, return-code.txt, stderr.txt, stdout.txt",1
+CodeBrain-1__Gemini-3-Pro-Preview,5,445,445,89,5736,85.001429,76.522172,409,"command.txt, install.sh, return-code.txt, stdout.txt, trajectory.json",5
+Capy__GPT-5.5,5,445,445,89,5351,79.37832,71.435093,0,"command.txt, exception.txt, install.sh, return-code.txt, stdout.txt",5
+CodeBrain-1__GPT-5.3-Codex,5,445,445,89,5734,78.270097,69.818469,409,"command.txt, install.sh, return-code.txt, stdout.txt, trajectory.json",5
+grok-cli__grok-4.20-0309-reasoning,3,496,496,89,3785,74.675551,61.520936,0,"exit_code.txt, prompt.txt, run.sh, stderr.txt, stdout.txt",3
+Terminus2__Minimax-m2.5,1,445,445,89,2841,67.593993,51.501898,445,trajectory.json,1
+OpenSage__GPT-5.3-Codex,5,445,445,89,5313,67.085922,58.90947,0,"command.txt, install.sh, return-code.txt, stdout.txt",5
+CodeBrain-1.5__GPT-5.3-Codex,5,445,445,89,5283,65.276455,58.307084,412,"command.txt, install.sh, return-code.txt, stdout.txt, trajectory.json",5
+vix__claude-opus-4-7,1,445,445,89,5818,62.395749,55.49447,441,"command.txt, install.sh, return-code.txt, stdout.txt, trajectory.json, vix-prompt.txt",1
+WOZCODE__Claude-Opus-4-7,1,445,445,89,6865,60.951273,52.482136,0,"command.txt, install.sh, return-code.txt, stderr.txt, stdout.txt",1
+hookele__gpt5.1-codex-mini,70,445,445,89,4685,58.430769,50.732807,431,"setup.log, summary.json, traj.jsonl, trajectory.json",70
+BashAgent__TermiGen-32B,1,445,445,89,35998,57.893309,45.107803,0,"prompt.txt, response.txt",1
+Forge__Opus-4.6,1,445,445,89,5285,57.212937,50.888816,0,"command.txt, forge-output.txt, install.sh, return-code.txt, stdout.txt",1
+Simplai-Agent__Claude-Sonnet-4.6,1,445,445,89,23566,49.227878,37.220281,0,"prompt.txt, response.txt",1
+Dirac__Gemini-3-Flash-Preview,1,445,445,89,2738,48.967575,39.908593,0,dirac_output.txt,1
+Codelia__GPT-5.3-Codex,5,445,445,89,3165,47.935348,38.807511,0,codelia-output.log,5
+LemonCode__GPT-5.3-Codex,5,445,445,89,3604,47.377349,34.538584,0,"return-code.txt, stderr.txt, stdout.txt",5
+Terminus2__Claude-Opus-4.6,2,445,445,89,2741,47.282605,35.801331,445,trajectory.json,2
+Deep-Agents__GPT-5.2-Codex,1,445,445,89,3140,44.353865,31.946933,445,trajectory.json,1
+Terminus2__GPT-5.3-Codex,1,445,445,89,2755,43.209488,30.305304,445,trajectory.json,1
+MAYA__Claude-4.5-sonnet,5,445,445,89,3281,42.12928,0.041584,0,".claim_#, .claim_#a#, .claim_#a#a, .claim_#a#a#, .claim_#a#b, .claim_#a#bd, .claim_#a#c#, .claim_#a#cc, .claim_#a#d#dc, .claim_#a#d#e, .claim_#a#e, .claim_#a#ea",5
+NexAU-AHE__gpt-5.5,4,445,445,89,5338,40.654605,32.791429,445,"command.txt, install.sh, nexau.txt, return-code.txt, stdout.txt, trajectory.json",4
+LemonHarness_GPT-5.3-CodeX,5,445,445,89,3658,38.535737,28.360454,0,"return-code.txt, stderr.txt, stdout.txt",5
+Mux__Claude-Opus-4.5,1,89,89,89,1323,32.614808,30.830703,0,"command.txt, install.sh, return-code.txt, stderr.txt, stdout.txt",1
+Junie_CLI__Gemini-3-Flash-Preview-Gemini-3.1-Pro-Preview-Claude-Opus-4.6-GPT-5.3-Codex,1,445,445,89,3087,20.822227,10.805001,0,"return-code.txt, stdout.txt",1
+MAYA__Claude-4.6-opus,5,445,445,89,3058,20.11023,0.04588,0,".claim_#, .claim_#a#, .claim_#a#a#c#, .claim_#a#b, .claim_#a#b#, .claim_#a#b#b#, .claim_#a#bb, .claim_#a#becbc, .claim_#a#c#, .claim_#a#cb, .claim_#a#cc, .claim_#a#d#",5
+logos__claude-opus-4.6,1,445,445,89,2763,19.257058,9.687908,0,bench-runner.txt,1
+OB-1_GPT-5.4-GPT-5.3-Codex-Claude-Opus-4.5-Claude-Opus-4.6,5,445,445,89,4533,16.181733,8.530684,0,"command.txt, install.sh, ob#-cli.txt, return-code.txt, stdout.txt",5
+Ante__Gemini-3-Pro-Preview,1,445,445,89,5750,16.002395,7.564169,0,"ante.txt, command.txt, install.sh, return-code.txt, stdout.txt",1
+OB-1_GPT-5.3-Codex-Claude-Opus-4.5-Claude-Opus-4.6,5,445,445,89,4540,15.98064,8.160625,0,"command.txt, install.sh, ob#-cli.txt, return-code.txt, stdout.txt",5
+little-coder__qwen3.5-9b,1,445,445,89,2239,15.733066,0.0,0,,1
+logos-ts__claude-opus-4.7,1,445,445,89,2873,15.263094,5.482272,0,bench-runner.txt,1
+Ante__Gemini-3.1-Pro-Preview,1,445,445,89,5255,15.064987,6.775904,0,"ante.txt, command.txt, install.sh, return-code.txt, stdout.txt",1
+copilot-cli__claude-opus-4.6,1,445,445,89,5239,14.508486,4.36999,0,"command.txt, copilot.txt, install.sh, return-code.txt, stdout.txt",1
+IndusAGICodingAgent__MiniMax-M2.7,1,445,445,89,4464,14.13014,4.022782,0,"command.txt, install.sh, return-code.txt, stdout.txt",1
+IndusAGICodingAgent__gpt-5.3-codex,1,445,445,89,4810,13.437175,4.68605,0,"command.txt, install.sh, return-code.txt, stdout.txt",1
+logos-latest__claude-opus-4.7,1,445,445,89,2709,12.958932,5.456224,0,bench-runner.txt,1
+little-coder__qwen3.6-35b-a3b,1,445,445,89,2227,12.664848,0.0,0,,1
+Droid__Claude-Opus-4.6,5,445,445,89,5335,10.547773,2.366009,0,"command.txt, install.sh, return-code.txt, stdout.txt",5
+Droid__GPT-5.3-Codex,5,445,445,89,5332,10.516006,2.28561,0,"command.txt, install.sh, return-code.txt, stdout.txt",5
+Crux__Claude-Opus-4.6,1,445,445,89,2196,10.341557,0.0,0,,1
+harness-agent__minimax-m2-7-highspeed,1,445,445,89,2311,9.740242,0.0,0,,1
+0error-Ledger__Claude-Opus-4.7,1,445,445,89,1835,8.456154,0.0,0,,1
+Capy__Claude-Opus-4.6,5,445,445,89,1965,8.025984,0.0,0,,5

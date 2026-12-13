@@ -39,7 +39,10 @@ class StopController:
     def __init__(self, instance_id: str, *, seed: int | None = None,
                  predictor: str = DEFAULT_PREDICTOR, predictor_kwargs: dict[str, Any] | None = None,
                  stop_policy: str = DEFAULT_STOP_POLICY,
-                 stop_policy_kwargs: dict[str, Any] | None = None, agent_name: str = "openhands"):
+                 stop_policy_kwargs: dict[str, Any] | None = None, agent_name: str = "openhands",
+                 uniform: float | None = None):
+        if uniform is not None and not 0 <= uniform < 1:
+            raise ValueError(f"{instance_id}: a planned uniform must be in [0, 1), not {uniform}")
         self.instance_id = instance_id
         self.seed = seed
         self.agent_name = agent_name
@@ -56,8 +59,11 @@ class StopController:
         # mini-swe-agent plug-in, so both harnesses and every A/B arm draw the same number.
         self._rng = random.Random(f"{seed}:{instance_id}") if seed is not None else random.Random()
         # One uniform draw per task: step k runs while u < p_1 * ... * p_k. Each step still runs
-        # with probability p_k given the earlier ones.
-        self._u = self._rng.random()
+        # with probability p_k given the earlier ones. A planned uniform replaces the draw: the
+        # balanced design deals them across the batch before any run starts
+        # (predictor/plugin_adapter.py, make_plan).
+        self.planned_uniform = uniform is not None
+        self._u = float(uniform) if uniform is not None else self._rng.random()
         self._reach = 1.0
         self.predictions: list[float] = []
         self.continue_probs: list[float] = []
@@ -137,4 +143,5 @@ class StopController:
             "stop_policy_kwargs": dict(self.stop_policy_kwargs),
             "predictor": self.predictor_path,
             "predictor_kwargs": dict(self.predictor_kwargs),
+            **({"uniform": self._u} if self.planned_uniform else {}),
         }
